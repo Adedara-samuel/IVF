@@ -68,18 +68,23 @@ export async function login(hospital: string, email: string, password: string): 
 
   const tenant = await tenantRecord(hospital);
   if (!tenant) throw new HttpError(404, "This hospital link is not recognised.");
+  const key = `${hospital}:${normalized}`;
+  if (lockedOut(key))
+    throw new HttpError(429, "Too many failed attempts. Wait 15 minutes or ask an administrator to reset your password.");
   const member = await staffByEmail(hospital, normalized);
   if (!member || !(await checkStaffPassword(hospital, member.id, password))) {
+    noteFailure(key);
     await recordAudit(hospital, "access-denied", "session", `Failed sign-in attempt for ${normalized}`);
     throw new HttpError(401, INVALID);
   }
+  failures.delete(key);
   if (!member.active) throw new HttpError(403, "This account has been deactivated. Ask an administrator to reactivate it.");
   if (effectiveStatus(tenant, todayIso()) === "suspended" && member.role !== "admin")
     throw new HttpError(
       403,
       `${tenant.name} is suspended. Only the hospital administrator can sign in to renew or contact support.`,
     );
-  const needsCode = TWO_FACTOR_ROLES.includes(member.role);
+  const needsCode = SERVER_CONFIG.twoFactorCode !== "" && TWO_FACTOR_ROLES.includes(member.role);
   await createSession({
     kind: "staff",
     hospital,
