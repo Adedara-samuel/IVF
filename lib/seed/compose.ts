@@ -76,10 +76,9 @@ function rebrand(data: SeedData, profile: HospitalProfile): SeedData {
   const out = replaceTokens(data, map);
   out.persons.forEach((p) => {
     const first = firstNameById.get(p.id);
-    if (first) {
-      p.firstName = first;
-      p.email = `${first.toLowerCase()}.${p.lastName.toLowerCase().replace(/[^a-z]/g, "")}@example.ng`;
-    }
+    if (first) p.firstName = first;
+    if (p.email.endsWith("@example.ng"))
+      p.email = `${p.firstName.toLowerCase()}.${p.lastName.toLowerCase().replace(/[^a-z]/g, "")}@example.ng`;
   });
   out.staff = out.staff.map((s) => {
     const isAdmin = s.id === "S18";
