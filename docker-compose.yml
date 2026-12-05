@@ -1,4 +1,4 @@
-name: overcare-ivf
+﻿name: overcare-ivf
 
 services:
   db:
@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: overcare
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-overcare_local_pw}
     ports:
-      - "${DB_PORT:-5433}:5432"
+      - "${DB_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

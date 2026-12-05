@@ -11,3 +11,6 @@ coverage
 .DS_Store
 .next-staging
 demo-video
+
+# seeded account list (contains initial passwords)
+seed-accounts.local.txt
