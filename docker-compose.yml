@@ -1,0 +1,39 @@
+name: overcare-ivf
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: overcare
+      POSTGRES_USER: overcare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-overcare_local_pw}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U overcare -d overcare"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Full stack: `docker compose --profile app up -d --build`
+  app:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://overcare:${POSTGRES_PASSWORD:-overcare_local_pw}@db:5432/overcare
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-production}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-admin@admin.com}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-Platform@2026}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
