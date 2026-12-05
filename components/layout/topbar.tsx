@@ -27,7 +27,13 @@ import { signOut, switchBranch, switchRole } from "@/lib/services/workflows";
 import { useSessionStore } from "@/lib/stores/session";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useStaffStore } from "@/lib/stores/staff";
+import { DATA_MODE } from "@/lib/sync/client";
+
+const LIVE = DATA_MODE === "server";
 import { useUiStore } from "@/lib/stores/ui";
+import { DATA_MODE } from "@/lib/sync/client";
+
+const LIVE = DATA_MODE === "server";
 
 export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const router = useRouter();
@@ -91,6 +97,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
           </Select>
         ) : null}
 
+        {!LIVE ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="hidden sm:flex">
@@ -114,6 +121,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        ) : null}
 
         {can("ai.use") ? (
           <Button
@@ -168,7 +176,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
                 router.push("/dashboard");
               }}
             >
-              <Sparkles aria-hidden="true" /> Start guided demo
+              <Sparkles aria-hidden="true" /> {LIVE ? "Take the product tour" : "Start guided demo"}
             </DropdownMenuItem>
             {can("admin.view") ? (
               <DropdownMenuItem onSelect={() => router.push("/subscription")}>
@@ -179,7 +187,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
             <DropdownMenuItem
               onSelect={() => {
                 signOut();
-                router.replace("/login");
+                if (!LIVE) router.replace("/login");
               }}
             >
               <LogOut aria-hidden="true" /> Sign out

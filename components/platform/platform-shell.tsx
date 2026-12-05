@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { usePlatformStore } from "@/lib/stores/platform";
 import { cn } from "@/lib/utils/cn";
+import { DATA_MODE, flushAll } from "@/lib/sync/client";
 
 const LINKS = [
   { href: "/platform", label: "Overview", icon: LayoutDashboard, exact: true },
@@ -60,7 +61,11 @@ export function PlatformShell({ children }: { children: ReactNode }) {
               size="sm"
               onClick={() => {
                 signOut();
-                router.replace("/login");
+                if (DATA_MODE !== "server") return router.replace("/login");
+                void flushAll()
+                  .catch(() => undefined)
+                  .then(() => fetch("/api/auth/logout", { method: "POST" }))
+                  .finally(() => window.location.assign("/login"));
               }}
             >
               <LogOut aria-hidden="true" /> Sign out
@@ -98,7 +103,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
       </header>
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-6">{children}</main>
       <footer className="text-muted-foreground border-t px-4 py-3 text-xs md:px-6">
-        Overcare platform console · demo — hospitals, payments and tickets are synthetic.
+        {DATA_MODE === "server" ? `Overcare platform console · ${new Date().getFullYear()}` : "Overcare platform console · sandbox — hospitals, payments and tickets are synthetic."}
       </footer>
     </div>
   );
