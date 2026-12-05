@@ -103,7 +103,7 @@ describe("support tickets", () => {
   it("flows open → in progress → resolved → reopened by the hospital → closed", () => {
     const store = usePlatformStore.getState();
     const t = store.raiseTicket(
-      "overcare",
+      "rhv",
       {
         subject: "Cannot print receipts",
         category: "technical",
@@ -133,7 +133,7 @@ describe("support tickets", () => {
       usePlatformStore
         .getState()
         .raiseTicket(
-          "overcare",
+          "rhv",
           { subject: "Hi", category: "other", priority: "low", body: "short" },
           { name: "A", email: "a@b.c" },
         ),
