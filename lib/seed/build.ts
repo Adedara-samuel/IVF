@@ -29,7 +29,15 @@ import { GOBLETS, TANKS } from "@/lib/schemas/embryology";
 import { ageYears, daysBetween, formatTime, lagosDateTime, shiftDate, todayIso } from "@/lib/utils/dates";
 import { pad } from "@/lib/utils/ids";
 import { gradeScore } from "@/lib/utils/embryo";
-import { EYE_COLOURS, FEMALE_FIRST, HAIR_COLOURS, MALE_FIRST, PATIENT_ADDRESSES, SURNAMES } from "@/lib/seed/names";
+import {
+  EYE_COLOURS,
+  FEMALE_FIRST,
+  HAIR_COLOURS,
+  MALE_FIRST,
+  PATIENT_ADDRESSES,
+  SURNAMES,
+  type SeedAddress,
+} from "@/lib/seed/names";
 import { createRng } from "@/lib/seed/rng";
 import { signatureDataUrl } from "@/lib/seed/signature";
 import { SEED_STAFF } from "@/lib/seed/staff";
@@ -62,9 +70,25 @@ const SURGEONS = ["S01", "S02"] as const;
 const BLAST_GRADES = ["5AA", "4AA", "4AB", "4BA", "4BB", "3AB", "3BB", "3BC", "4BC"] as const;
 const CLEAVAGE_GRADES = ["8-cell G1", "8-cell G2", "7-cell G2", "6-cell G2", "4-cell G3"] as const;
 
-export function buildSeed(anchor: Date = new Date()): SeedData {
+/** Options used by the server seeder to give each hospital its own patients and years of history. */
+export interface SeedOptions {
+  seed?: number;
+  addresses?: readonly SeedAddress[];
+  /** Closed treatment files from `from` (go-live date) up to ~10 weeks ago; volume = new couples per month. */
+  history?: { from: string; volumeStart: number; volumeNow: number };
+}
+
+/** Naira prices rose sharply 2023–2026; older bills use the price list of their year. */
+const PRICE_INDEX: Record<string, number> = { "2022": 0.5, "2023": 0.55, "2024": 0.7, "2025": 0.85 };
+
+export function buildSeed(anchor: Date = new Date(), opts: SeedOptions = {}): SeedData {
   const today = todayIso(anchor);
-  const rng = createRng(SEED_NUMBER);
+  const rng = createRng(opts.seed ?? SEED_NUMBER);
+  const addressPool = opts.addresses ?? PATIENT_ADDRESSES;
+  let inHistory = false;
+  const historyOrders = new Set<string>();
+  const historyCharges = new Set<string>();
+  const historyEpisodes = new Set<string>();
   const day = (n: number): string => shiftDate(today, n);
   const at = (n: number, time = "09:00"): string => lagosDateTime(day(n), time);
   const counters: Record<string, number> = {};
@@ -145,7 +169,7 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     nokName?: string;
     nokRelationship?: string;
   }): Person {
-    const addr = o.address ?? rng.pick(PATIENT_ADDRESSES);
+    const addr = o.address ?? rng.pick(addressPool);
     const person: Person = {
       id: sid("PT", 4),
       prn: newPrn(o.branchId),
@@ -222,7 +246,8 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     ivfCounter += 1;
     const episode: Episode = {
       id: sid("EP", 4),
-      ivfNo: `IVF-2026-${pad(ivfCounter, 4)}`,
+      // with history the numbers are reassigned chronologically per year at the end of the build
+      ivfNo: `IVF-${opts.history ? day(spec.openedOffset).slice(0, 4) : "2026"}-${pad(ivfCounter, 4)}`,
       patientId: female.id,
       partnerId: male.id,
       type: spec.type,
@@ -649,6 +674,9 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
       (kind === "lab" || kind === "radiology") && status === "resulted"
         ? labText(code, ageYears(couple.female.dob))
         : undefined;
+    const factor = inHistory ? (PRICE_INDEX[day(offset).slice(0, 4)] ?? 1) : 1;
+    const step = item.price >= 20_000 ? 500 : 50;
+    const unitPrice = factor === 1 ? item.price : Math.max(step, Math.round((item.price * factor) / step) * step);
     const order: Order = {
       id: sid("ORD"),
       episodeId: couple.episode.id,
@@ -656,8 +684,8 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
       catalogCode: code,
       name: item.name,
       qty,
-      unitPrice: item.price,
-      amount: item.price * qty,
+      unitPrice,
+      amount: unitPrice * qty,
       status,
       dosage: dosing?.dosage,
       frequency: dosing?.frequency,
@@ -688,6 +716,10 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
       status: status === "cancelled" ? "waived" : "unpaid",
       at: order.at,
     });
+    if (inHistory) {
+      historyOrders.add(order.id);
+      historyCharges.add(data.charges[data.charges.length - 1]?.id ?? "");
+    }
     return order;
   }
 
@@ -2076,6 +2108,264 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     );
   });
 
+  // ================================================================ HISTORY (closed files since go-live)
+  interface HistoryFile {
+    couple: Couple;
+    opened: number;
+    ocr?: number;
+    lastEvent: number;
+  }
+  const historyFiles: HistoryFile[] = [];
+  if (opts.history) {
+    inHistory = true;
+    const h = opts.history;
+    const start = Math.min(-90, daysBetween(today, h.from));
+    const end = -75;
+    const span = Math.max(1, end - start);
+    const typeBag: EpisodeType[] = [
+      ...Array<EpisodeType>(30).fill("IVF"),
+      ...Array<EpisodeType>(34).fill("ICSI"),
+      ...Array<EpisodeType>(13).fill("IUI"),
+      ...Array<EpisodeType>(8).fill("FET"),
+      ...Array<EpisodeType>(8).fill("DONOR-OOCYTE"),
+      ...Array<EpisodeType>(4).fill("DONOR-SPERM"),
+      ...Array<EpisodeType>(3).fill("SURROGACY"),
+    ];
+    const notePhrases = [
+      "Seen with partner. History reviewed; plan explained and consents discussed.",
+      "Baseline bloods reviewed: within normal limits. Proceed with treatment plan.",
+      "Scan reviewed with patient. Questions answered; anxious but coping.",
+      "Medication schedule reviewed; injection technique confirmed.",
+      "Telephone follow-up: no side effects reported. Next visit confirmed.",
+      "Partner SFA reviewed; suitable for planned insemination method.",
+      "Counselled on cycle outcome; options for next steps discussed.",
+      "Reviewed after transfer: mild bloating only, reassured. Continue luteal support.",
+    ];
+    let carry = 0;
+    for (let d = start; d <= end; d += 1) {
+      const progress = (d - start) / span;
+      const perMonth = h.volumeStart + (h.volumeNow - h.volumeStart) * progress;
+      // quieter in late December / early January and on Sundays
+      const date = day(d);
+      const md = date.slice(5);
+      const seasonal = md >= "12-20" || md <= "01-06" ? 0.35 : 1;
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+      if (weekday === 0) continue;
+      carry += ((perMonth / 26) * seasonal * rng.float(0.6, 1.4, 2));
+      while (carry >= 1) {
+        carry -= 1;
+        let last = rng.pick(SURNAMES);
+        let ff = rng.pick(FEMALE_FIRST);
+        for (let guard = 0; usedNames.has(`${ff} ${last}`) && guard < 20; guard += 1) {
+          last = rng.pick(SURNAMES);
+          ff = rng.pick(FEMALE_FIRST);
+        }
+        usedNames.add(`${ff} ${last}`);
+        const yearsAgo = Math.floor(-d / 365);
+        const ageAtOpen = rng.int(27, 44);
+        const type = rng.pick(typeBag);
+        const diag = rng.shuffle(DIAGNOSES).slice(0, rng.chance(0.3) ? 2 : 1);
+        const couple = makeCouple({
+          f: { first: ff, last, age: ageAtOpen + yearsAgo },
+          m: { first: rng.pick(MALE_FIRST), last, age: Math.min(55, ageAtOpen + rng.int(2, 9)) + yearsAgo },
+          type,
+          diagnosis:
+            type === "DONOR-SPERM"
+              ? ["Male factor"]
+              : ageAtOpen >= 40 && !diag.includes("Advanced maternal age")
+                ? [...diag, "Advanced maternal age"]
+                : [...diag],
+          doctorId: rng.chance(0.55) ? "S01" : "S02",
+          payer: rng.pick(["self-pay", "self-pay", "self-pay", "self-pay", "hmo", "corporate", "referral"] as const),
+          branchId: "BR-01",
+          openedOffset: d,
+          status: "closed",
+        });
+        historyEpisodes.add(couple.episode.id);
+        const file: HistoryFile = { couple, opened: d, lastEvent: d + 3 };
+        historyFiles.push(file);
+        const ep = couple.episode;
+        const protocol: CycleProtocol = rng.pick(["antagonist", "antagonist", "antagonist", "long-agonist"] as const);
+
+        // first visit
+        addOrder(couple, "SVC-CONS", d);
+        addOrder(couple, "LAB-AMH", d + 1);
+        addOrder(couple, rng.pick(["LAB-FSH", "LAB-TSH", "LAB-PRL", "LAB-VITD"] as const), d + 1);
+        addOrder(couple, "LAB-VIRAL", d + 1);
+        if (type !== "DONOR-SPERM") addOrder(couple, "LAB-SA", d + 2);
+        addOrder(couple, "RAD-BTVS", d + 2);
+        if (rng.chance(0.35)) addOrder(couple, "RAD-HSG", d + 6);
+        if (rng.chance(0.4)) addOrder(couple, rng.pick(["DRG-FA", "DRG-VD3", "DRG-COQ", "DRG-MET"] as const), d + 2);
+
+        let cycleNo = 1;
+        if (type === "IUI") {
+          const n = rng.int(1, 3);
+          for (let k = 0; k < n; k += 1) {
+            const off = d + 14 + k * 42;
+            if (off > -20) break;
+            const cyc = makeCycle(ep, {
+              number: cycleNo,
+              kind: "fresh",
+              protocol: "mild",
+              stage: "completed",
+              startDate: day(off - 12),
+              outcome: "negative",
+              afc: rng.int(8, 22),
+            });
+            cyc.outcome = rng.chance(0.16) ? (off < -270 ? "live-birth" : "clinical-pregnancy") : "negative";
+            cyc.transferPlan = { date: day(off), embryoIds: [] };
+            procedure(cyc, "ANDROLOGY", off, "09:00", {
+              count: rng.int(8, 40),
+              embryologistId: rng.pick(EMBRYOLOGISTS),
+              surgeonId: "S03",
+              postOpNote: "Sperm prepared by density gradient; IUI performed without difficulty.",
+            });
+            addOrder(couple, "SVC-IUI", off - 12);
+            addOrder(couple, "DRG-LET", off - 11);
+            file.lastEvent = off + 14;
+            cycleNo += 1;
+            if (cyc.outcome !== "negative") break;
+          }
+        } else {
+          const ocr = d + rng.int(20, 38);
+          file.ocr = ocr;
+          const kindDonor = type === "DONOR-OOCYTE";
+          const cyc = makeCycle(ep, {
+            number: cycleNo,
+            kind: "fresh",
+            protocol: kindDonor ? "fet-hrt" : protocol,
+            stage: "completed",
+            startDate: day(ocr - 12),
+            outcome: "pending",
+            amh: rng.float(0.4, 4.8),
+            afc: rng.int(4, 22),
+          });
+          const age = ageYears(couple.female.dob, day(ocr));
+          if (!kindDonor) {
+            const count = age >= 40 ? 3 : rng.int(4, 7);
+            stimSeries(cyc, {
+              startOffset: ocr - 11,
+              scanDays: [1, 6, 9],
+              finalDay: 9,
+              right: Array.from({ length: count }, () => rng.int(16, 21)),
+              left: Array.from({ length: Math.max(1, count - 1) }, () => rng.int(15, 20)),
+              endoFinal: rng.float(8, 11),
+              e2Final: rng.int(900, 2800),
+              drugs: [
+                { drug: rng.pick(["Follitropin alfa 300 IU pen", "Menotrophin 150 IU inj"] as const), dose: "225 IU" },
+                { drug: "Cetrorelix 0.25 mg", dose: "0.25 mg" },
+              ],
+              lastRemark: "≥3 follicles ≥17 mm. Trigger tonight 22:00.",
+              postedBy: ep.doctorId,
+            });
+          }
+          simulateFresh(couple, cyc, ocr, { freezeAll: rng.chance(0.1) });
+          if (kindDonor) data.embryos.filter((e) => e.cycleId === cyc.id).forEach((e) => (e.source = "donor-oocyte"));
+          addOrder(couple, type === "ICSI" || type === "DONOR-SPERM" ? "SVC-ICSI" : "SVC-IVF", ocr - 12);
+          if (!kindDonor) {
+            addOrder(couple, rng.chance(0.6) ? "DRG-FOL300" : "DRG-MENO150", ocr - 11);
+            addOrder(couple, "DRG-CET", ocr - 6);
+            addOrder(couple, "DRG-OVI", ocr - 2);
+          } else addOrder(couple, "SVC-DONOR", ocr - 14);
+          if (type === "SURROGACY") addOrder(couple, "SVC-SURR", ocr - 14);
+          addOrder(couple, "SVC-OCR", ocr);
+          if (data.embryos.some((e) => e.cycleId === cyc.id && e.status === "cryopreserved"))
+            addOrder(couple, "SVC-CRYO", ocr + 5);
+          if (cyc.transferPlan) {
+            addOrder(couple, "SVC-ET", ocr + 5);
+            addOrder(couple, "DRG-PIO", ocr + 5);
+            addOrder(couple, "LAB-BHCG", ocr + 16);
+          }
+          file.lastEvent = ocr + 16;
+          cycleNo += 1;
+          // frozen transfers while frozen embryos remain and no pregnancy yet
+          for (let k = 0; k < 2; k += 1) {
+            const prev = data.cycles.filter((c) => c.episodeId === ep.id).pop();
+            const pregnant = prev && ["clinical-pregnancy", "ongoing", "live-birth"].includes(prev.outcome);
+            if (pregnant) break;
+            const fetOff = file.lastEvent + rng.int(40, 95);
+            if (fetOff > -30 || (k === 0 && type !== "FET" && rng.chance(0.35))) break;
+            const fet = makeCycle(ep, {
+              number: cycleNo,
+              kind: "frozen",
+              protocol: "fet-hrt",
+              stage: "completed",
+              startDate: day(fetOff - 16),
+              outcome: "pending",
+            });
+            if (!simulateFet(couple, fet, fetOff)) {
+              data.cycles.splice(data.cycles.indexOf(fet), 1);
+              break;
+            }
+            addOrder(couple, "SVC-FET", fetOff - 16);
+            addOrder(couple, "DRG-EV2", fetOff - 16);
+            addOrder(couple, "DRG-PIO", fetOff);
+            addOrder(couple, "LAB-BHCG", fetOff + 11);
+            file.lastEvent = fetOff + 11;
+            cycleNo += 1;
+          }
+        }
+
+        // close the file
+        const lastCycle = data.cycles.filter((c) => c.episodeId === ep.id).pop();
+        if (lastCycle && lastCycle.outcome === "pending") lastCycle.outcome = "negative";
+        if (lastCycle && lastCycle.stage !== "completed" && lastCycle.stage !== "cancelled") lastCycle.stage = "completed";
+        const outcome = lastCycle?.outcome ?? "negative";
+        ep.closeReason =
+          outcome === "live-birth"
+            ? "live-birth"
+            : outcome === "ongoing" || outcome === "clinical-pregnancy"
+              ? "pregnancy-ongoing"
+              : outcome === "miscarriage"
+                ? "miscarriage"
+                : rng.pick(["not-pregnant", "not-pregnant", "withdrawn", "transferred-out"] as const);
+        ep.closedAt = day(Math.min(-5, file.lastEvent + rng.int(10, 40)));
+        ep.closeNote =
+          ep.closeReason === "live-birth"
+            ? "Live birth confirmed; file closed."
+            : ep.closeReason === "pregnancy-ongoing"
+              ? "Ongoing pregnancy; discharged to antenatal care."
+              : ep.closeReason === "miscarriage"
+                ? "Early pregnancy loss; counselled. Couple to return when ready."
+                : "Couple decided to stop treatment for now.";
+
+        // notes, consents, histories
+        const n = rng.int(2, 4);
+        for (let k = 0; k < n; k += 1) {
+          const off = Math.min(-2, d + Math.round(((file.lastEvent - d) / (n + 1)) * (k + 1)));
+          note(
+            ep,
+            k % 3 === 2 ? "nurse" : "doctor",
+            off,
+            `${pad(rng.int(9, 15), 2)}:${pad(rng.pick([0, 20, 40]), 2)}`,
+            rng.pick(notePhrases),
+          );
+        }
+        consents(
+          couple,
+          type === "IUI"
+            ? ["ivf"]
+            : type === "ICSI"
+              ? ["ivf", "icsi", "anaesthesia"]
+              : type === "DONOR-OOCYTE" || type === "DONOR-SPERM"
+                ? ["ivf", "donor"]
+                : ["ivf", "anaesthesia"],
+          d + 3,
+        );
+        if (rng.chance(0.5)) addHistory(couple.female);
+      }
+    }
+    // Older frozen embryos: most were used, discarded at the couple's request or after consent lapsed.
+    const historyCycleIds = new Set(
+      data.cycles.filter((c) => historyEpisodes.has(c.episodeId)).map((c) => c.id),
+    );
+    const frozen = data.embryos.filter((e) => historyCycleIds.has(e.cycleId) && e.status === "cryopreserved");
+    frozen.forEach((e, k) => {
+      if (k < frozen.length - 110 || rng.chance(0.25)) e.status = "discarded";
+    });
+    inHistory = false;
+  }
+
   // ================================================================ drug batches & stock movements
   DRUG_SEED.forEach((drug, i) => {
     const nBatches = i % 3 === 0 ? 3 : 2;
@@ -2097,7 +2387,8 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     }
   });
   data.orders
-    .filter((o) => o.kind === "pharmacy" && o.status === "dispensed")
+    // older dispensing came from batches that have since been used up, so only recent orders draw on stock
+    .filter((o) => o.kind === "pharmacy" && o.status === "dispensed" && !historyOrders.has(o.id))
     .forEach((o) => {
       const batch = data.batches
         .filter((b) => b.code === o.catalogCode && b.qty >= o.qty && b.expiry > today)
@@ -2181,8 +2472,12 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
   const cryo = data.embryos
     .filter((e) => e.status === "cryopreserved")
     .sort((a, b) => Number(freshPriority.has(b.cycleId)) - Number(freshPriority.has(a.cycleId)));
+  const historyCryo = cryo.filter((e) => {
+    const cyc = cycleById.get(e.cycleId);
+    return cyc ? historyEpisodes.has(cyc.episodeId) : false;
+  }).length;
   cryo.forEach((e, k) => {
-    if (k >= 29) {
+    if (k >= 29 + historyCryo) {
       e.status = "discarded";
       return;
     }
@@ -2502,6 +2797,29 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     );
   });
 
+  historyFiles.forEach((f) => {
+    if (!rng.chance(0.65)) return;
+    const t = f.couple.episode.type;
+    const type = t === "DONOR-OOCYTE" || t === "DONOR-SPERM" ? "donor-recipient" : t === "SURROGACY" ? "surrogacy-intending" : "new";
+    counsel(
+      f.couple,
+      f.opened,
+      type,
+      type === "donor-recipient"
+        ? "Donor programme counselling; anonymity, matching and legal parentage explained."
+        : type === "surrogacy-intending"
+          ? "Surrogacy pathway, legal agreement and coordination costs explained."
+          : rng.pick([
+              "Initial counselling: treatment pathway, timeline and costs explained.",
+              "First visit. Couple keen to proceed; success rates by age discussed honestly.",
+              "Explained IVF/ICSI pathway, injections and monitoring visits. Couple asked good questions.",
+            ]),
+      type === "donor-recipient"
+        ? ["Donor anonymity explained", "Legal parentage explained"]
+        : ["Explained IVF pathway", "Discussed success rates by age", "Reviewed costs and packages"],
+    );
+  });
+
   // ================================================================ payments (70 / 20 / 10 split per charge)
   const paymentDrafts: Omit<Payment, "receiptNo">[] = [];
   const methodFor = (payer: PayerCategory): PaymentMethod =>
@@ -2513,9 +2831,14 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
   data.charges
     .filter((c) => c.status !== "waived")
     .forEach((charge: Charge) => {
+      const old = historyCharges.has(charge.id);
       const r = rng.next();
-      if (r >= 0.9) return;
-      const amount = r < 0.7 ? charge.amount : Math.round((charge.amount * rng.float(0.3, 0.7, 2)) / 500) * 500;
+      // closed files from past years are almost all settled; recent ones follow the 70 / 20 / 10 split
+      if (old ? r >= 0.995 : r >= 0.9) return;
+      const amount =
+        (old ? r < 0.975 : r < 0.7)
+          ? charge.amount
+          : Math.round((charge.amount * rng.float(0.3, 0.7, 2)) / 500) * 500;
       if (amount <= 0) return;
       charge.paid = amount;
       charge.status = amount >= charge.amount ? "paid" : "part-paid";
@@ -2548,6 +2871,20 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
     .filter((e) => data.persons.find((p) => p.id === e.patientId)?.payer.category === "hmo")
     .forEach((e, k) => {
       const amount = data.charges.filter((c) => c.episodeId === e.id).reduce((s, c) => s + c.amount, 0);
+      if (historyEpisodes.has(e.id)) {
+        const submitted = shiftDate(e.openedAt, rng.int(20, 50));
+        const status = rng.chance(0.88) ? "approved" : "rejected";
+        data.claims.push({
+          id: sid("CLM", 4),
+          episodeId: e.id,
+          hmo: data.persons.find((p) => p.id === e.patientId)?.payer.sponsor ?? "HMO",
+          amount,
+          status,
+          submittedAt: submitted,
+          decidedAt: [shiftDate(submitted, rng.int(7, 35)), day(-1)].sort()[0],
+        });
+        return;
+      }
       const status = (["submitted", "approved", "rejected", "approved", "submitted"] as const)[k % 5] ?? "submitted";
       data.claims.push({
         id: sid("CLM", 4),
@@ -2684,6 +3021,45 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
       });
     }
   }
+
+  // past clinic visits of closed files (feeds the wait-time trend and visit history)
+  historyFiles.forEach((f) => {
+    const visits = [
+      { off: f.opened, purpose: "First consultation" },
+      { off: f.opened + 2, purpose: "Review of results" },
+      ...(f.ocr !== undefined
+        ? [
+            { off: f.ocr - 6, purpose: "Follicular scan" },
+            { off: f.ocr - 2, purpose: "Pre-OCR review" },
+            { off: f.ocr + 16, purpose: "Pregnancy test review" },
+          ]
+        : []),
+    ];
+    visits.forEach((v) => {
+      if (v.off > -2) return;
+      const ep = f.couple.episode;
+      const arriveH = rng.int(8, 13);
+      const arriveM = rng.int(0, 59);
+      const arrived = at(v.off, `${pad(arriveH, 2)}:${pad(arriveM, 2)}`);
+      const noShow = rng.chance(0.04);
+      const called = new Date(new Date(arrived).getTime() + rng.int(10, 55) * 60_000).toISOString();
+      data.waiting.push({
+        id: sid("WL", 5),
+        personId: f.couple.female.id,
+        episodeId: ep.id,
+        date: day(v.off),
+        time: `${pad(arriveH, 2)}:${pad(arriveM, 2)}`,
+        arrivedAt: arrived,
+        calledAt: noShow ? undefined : called,
+        seenAt: noShow ? undefined : called,
+        completedAt: noShow ? undefined : new Date(new Date(called).getTime() + rng.int(10, 35) * 60_000).toISOString(),
+        doctorId: ep.doctorId,
+        purpose: v.purpose,
+        status: noShow ? "no-show" : "completed",
+        branchId: ep.branchId,
+      });
+    });
+  });
 
   // ================================================================ documents
   const docFor = (
@@ -2854,6 +3230,41 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
       }),
     );
 
+  // decided staff requests over the years (no notifications: those were read long ago)
+  if (opts.history) {
+    const start = Math.min(-90, daysBetween(today, opts.history.from));
+    const pastRequests: Omit<StaffRequest, "id" | "createdAt" | "requesterId" | "status">[] = [
+      { kind: "leave", title: "Annual leave", details: "Annual leave as per roster." },
+      { kind: "leave", title: "Sick leave", details: "Unwell — doctor's note attached." },
+      { kind: "item", title: "Restock gonadotropins", details: "Follitropin and menotrophin below reorder level.", amount: 1_850_000 },
+      { kind: "item", title: "Culture media and oil", details: "Monthly culture media order for the lab.", amount: 920_000 },
+      { kind: "item", title: "Printer toner (front desk)", details: "Receipt printer toner finished.", amount: 65_000 },
+      { kind: "job", title: "Service incubator", details: "Quarterly service and calibration of incubators." },
+      { kind: "job", title: "Fix generator changeover", details: "Changeover delay during power outages." },
+      { kind: "reimbursement", title: "Transport for training", details: "Training at LUTH skills lab.", amount: 24_000 },
+      { kind: "reimbursement", title: "Conference registration", details: "Fertility Society of Nigeria annual conference.", amount: 120_000 },
+      { kind: "manpower", title: "Locum nurse (weekend OCR)", details: "Weekend OCR list is heavy." },
+    ];
+    const requesters = ["S02", "S04", "S05", "S06", "S07", "S08", "S10", "S11", "S12", "S16", "S17"];
+    for (let d = start + 10; d < -20; d += rng.int(9, 20)) {
+      const base = rng.pick(pastRequests);
+      const approved = rng.chance(0.8);
+      const decided = d + rng.int(0, 3);
+      req({
+        ...base,
+        ...(base.kind === "leave"
+          ? { startDate: day(d + rng.int(5, 20)), endDate: day(d + rng.int(21, 30)) }
+          : {}),
+        requesterId: rng.pick(requesters),
+        status: approved ? "approved" : "rejected",
+        approverId: "S15",
+        comment: approved ? undefined : "Not within this quarter's budget; resubmit next quarter.",
+        decidedAt: at(decided, "14:00"),
+        createdAt: at(d, `${pad(rng.int(8, 12), 2)}:${pad(rng.int(0, 59), 2)}`),
+      });
+    }
+  }
+
   // ================================================================ audit log (~80 events)
   const auditEvent = (
     offset: number,
@@ -2909,12 +3320,54 @@ export function buildSeed(anchor: Date = new Date()): SeedData {
   auditEvent(-3, "12:00", "S15", "reject", "request", "Rejected request: Annual leave (Dec)");
   auditEvent(-9, "08:02", "S18", "reset", "system", "Demo data reset to seed");
   auditEvent(-1, "16:20", "S04", "sign", "embryo", `Witnessed vitrification for ${c2.episode.ivfNo}`);
+  historyFiles.forEach((f) => {
+    const c = f.couple;
+    const name = `${c.female.firstName} ${c.female.lastName}`;
+    const t = () => `${pad(rng.int(8, 17), 2)}:${pad(rng.int(0, 59), 2)}`;
+    auditEvent(f.opened, t(), rng.pick(["S16", "S17"]), "create", "patient", `Registered ${c.female.prn} (${name})`, c.female.id);
+    auditEvent(f.opened, t(), c.episode.doctorId, "create", "episode", `Opened ${c.episode.ivfNo} for ${name}`, c.episode.id);
+    if (f.ocr !== undefined)
+      auditEvent(f.ocr, t(), c.episode.doctorId, "post", "procedure", `Posted procedure note for ${c.episode.ivfNo}`, c.episode.id);
+    if (c.episode.closedAt)
+      auditEvent(
+        daysBetween(today, c.episode.closedAt),
+        t(),
+        c.episode.doctorId,
+        "update",
+        "episode",
+        `Closed ${c.episode.ivfNo} (${c.episode.closeReason ?? "closed"})`,
+        c.episode.id,
+      );
+  });
   data.audit.sort((a, b) => a.at.localeCompare(b.at));
 
   // ================================================================ patient & family accounts
   addWalletSeed(data, at);
 
-  return data;
+  return opts.history ? renumberChronologically(data) : data;
+}
+
+/**
+ * Hospital numbers in real registers follow time: the first patient registered gets the lowest PRN, and IVF
+ * numbers restart each year. The builder creates people in a different order, so this reassigns PRN and IVF numbers
+ * by date and rewrites every reference to them (labels, audit text, notes).
+ */
+function renumberChronologically(data: SeedData): SeedData {
+  const map = new Map<string, string>();
+  data.persons
+    .filter((p) => p.prn.startsWith("PRN-BR01-"))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    .forEach((p, k) => map.set(p.prn, `PRN-BR01-${pad(101 + k, 6)}`));
+  const perYear: Record<string, number> = {};
+  [...data.episodes]
+    .sort((a, b) => a.openedAt.localeCompare(b.openedAt) || a.id.localeCompare(b.id))
+    .forEach((e) => {
+      const year = e.openedAt.slice(0, 4);
+      perYear[year] = (perYear[year] ?? 0) + 1;
+      map.set(e.ivfNo, `IVF-${year}-${pad(perYear[year] ?? 0, 4)}`);
+    });
+  const json = JSON.stringify(data).replace(/PRN-BR01-\d{6}|IVF-\d{4}-\d{4}/g, (m) => map.get(m) ?? m);
+  return JSON.parse(json) as SeedData;
 }
 
 /** A hospital that starts with no records: just its first admin user and empty registers. */
