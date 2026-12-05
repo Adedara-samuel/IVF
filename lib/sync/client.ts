@@ -12,6 +12,8 @@ import { isSyncedStore, SYNCED_STORES, type RemoteChange } from "@/lib/sync/regi
 
 /** "server" (PostgreSQL behind the API) unless the build is the browser-only sandbox used by unit tests. */
 export const DATA_MODE: "server" | "local" = process.env.NEXT_PUBLIC_DATA_MODE === "local" ? "local" : "server";
+/** A live (production) deployment: no sandbox conveniences or "synthetic data" labels in the UI. */
+export const LIVE = DATA_MODE === "server";
 export const serverMode = (): boolean => DATA_MODE === "server" && typeof window !== "undefined";
 
 type Rec = Record<string, unknown> & { id: string };

@@ -17,6 +17,8 @@ import { NIGERIAN_BANKS, Plan, PLANS, type Tenant } from "@/lib/schemas/platform
 import { onboardSchema, RESERVED_SLUGS, usePlatformStore, type OnboardInput } from "@/lib/stores/platform";
 import { slugify } from "@/lib/tenancy";
 import { formatMoney } from "@/lib/utils/money";
+import { api, DATA_MODE, flushAll } from "@/lib/sync/client";
+import { toast } from "sonner";
 
 export function OnboardHospital() {
   const run = useRunAction();
@@ -24,6 +26,7 @@ export function OnboardHospital() {
   const tenants = usePlatformStore((s) => s.tenants);
   const [created, setCreated] = useState<Tenant | null>(null);
   const [verifying, setVerifying] = useState(false);
+  const [adminPassword, setAdminPassword] = useState<string | null>(null);
   const form = useZodForm<OnboardInput>(onboardSchema, {
     name: "",
     shortName: "",
@@ -39,7 +42,7 @@ export function OnboardHospital() {
     feeCap: 0,
     aiEnabled: true,
     settlement: { bankName: "Guaranty Trust Bank", accountNumber: "", accountName: "" },
-    dataMode: "sample",
+    dataMode: "empty",
     billingMonths: 1,
     admin: { name: "", email: "", phone: "" },
   });
@@ -81,8 +84,24 @@ export function OnboardHospital() {
             <div>
               <dt className="text-muted-foreground text-xs">Admin sign-in</dt>
               <dd>
-                {created.admin.email} · temporary password <code>{APP_CONFIG.demoPassword}</code> · 2-step code{" "}
-                <code>{APP_CONFIG.twoFactorCode}</code>
+                {DATA_MODE === "server" ? (
+                  <>
+                    {created.admin.email} · one-time password{" "}
+                    {adminPassword ? (
+                      <code className="select-all">{adminPassword}</code>
+                    ) : (
+                      <span className="text-muted-foreground">setting up workspace…</span>
+                    )}
+                    <span className="text-muted-foreground block text-xs">
+                      Shown once. The admin changes it on My profile after the first sign-in.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {created.admin.email} · temporary password <code>{APP_CONFIG.demoPassword}</code> · 2-step code{" "}
+                    <code>{APP_CONFIG.twoFactorCode}</code>
+                  </>
+                )}
               </dd>
             </div>
             <div>
@@ -109,6 +128,7 @@ export function OnboardHospital() {
               variant="ghost"
               onClick={() => {
                 setCreated(null);
+                setAdminPassword(null);
                 form.reset();
               }}
             >
@@ -137,7 +157,21 @@ export function OnboardHospital() {
               setError: form.setError,
               allowReadOnly: true,
             });
-            if (t) setCreated(t);
+            if (!t) return;
+            setCreated(t);
+            if (DATA_MODE === "server") {
+              // save the hospital profile, then create its database records and the admin's sign-in
+              void flushAll()
+                .then(() =>
+                  api<{ temporaryPassword: string }>("/api/platform/provision", { body: { slug: t.slug } }),
+                )
+                .then((r) => setAdminPassword(r.temporaryPassword))
+                .catch((e: unknown) =>
+                  toast.error("Hospital saved, but its workspace could not be created", {
+                    description: e instanceof Error ? e.message : undefined,
+                  }),
+                );
+            }
           })}
         >
           <SectionCard
@@ -242,8 +276,8 @@ export function OnboardHospital() {
                 required
                 className="sm:col-span-2"
                 options={[
-                  { value: "sample", label: "Sample data (for demos and training)" },
-                  { value: "empty", label: "An empty hospital (real onboarding)" },
+                  { value: "empty", label: "An empty register (live hospital)" },
+                  { value: "sample", label: "Training data (sample patients for staff training)" },
                 ]}
               />
             </div>
