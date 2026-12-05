@@ -1,71 +1,126 @@
 # Overcare IVF
 
-A presentation-ready IVF clinic management system built with Next.js. It runs **entirely in the browser on synthetic data**: there is no backend, database or API. Every screen, form, report and print works against in-browser Zustand stores saved to `localStorage`.
+Multi-hospital IVF clinic management platform built with Next.js 16. Each hospital (tenant) has its own staff, patients, lab, billing, wallet and audit trail. The platform owner manages subscriptions, invoices and support from a separate console.
 
-> All patients, staff and records are fictional. Do not enter real patient information.
+The data is stored in **PostgreSQL** behind a server API:
 
-## Quick start
+- Every write is validated against the same Zod schemas the UI uses, checked against the signed-in user's role, stamped with who changed it, and written to the database.
+- Open browsers pick up other users' changes within about 5 seconds.
+
+## Architecture in one paragraph
+
+The browser keeps a working copy of the signed-in hospital's data in Zustand stores, so screens stay fast. A sync layer (`lib/sync/client.ts`) handles traffic with the server:
+
+- It loads each store from `GET /api/data/[store]` after sign-in.
+- It sends only the records that changed to `POST /api/data/[store]`, debounced, with retry and backoff.
+- It polls `GET /api/sync` for records changed by other users.
+
+On the server (`server/`), each record is one row in the `records` table (`hospital, store, collection, id, data jsonb, rev, updated_by, …`), scoped by hospital and protected by an httpOnly session cookie. Passwords are hashed with scrypt, and an account locks for 15 minutes after 5 failed attempts.
+
+## Running it locally
+
+Requirements: Node 20+ (tested on 24), pnpm 10+, Docker Desktop.
 
 ```bash
 pnpm install
-pnpm dev          # http://localhost:3000
+cp .env.example .env      # adjust passwords if you like
+pnpm db:up                # PostgreSQL 17 in Docker on port 5434
+pnpm db:seed              # migrations + all hospitals + platform data (about 60k records, ~1 min)
+pnpm dev                  # http://localhost:3000
 ```
 
-Production build:
+`pnpm db:seed` rebuilds everything from scratch. Use `pnpm db:seed --only=medicare` to reseed one hospital, or `--if-empty` to seed only a fresh database. After seeding it writes **`seed-accounts.local.txt`** (git-ignored), which lists every staff account with its hospital and role.
+
+## Hospitals
+
+| Hospital                  | Sign-in link  | Live since | Plan         | Staff e-mail domain     |
+| ------------------------- | ------------- | ---------- | ------------ | ----------------------- |
+| Redeemer's Health Village | `/h/rhv`      | March 2024 | Enterprise   | `@rhvivf.ng`            |
+| Medicare Hospital         | `/h/medicare` | Nov 2023   | Professional | `@medicarehospital.ng`  |
+| Lagoon Fertility Centre   | `/h/lagoon`   | Oct 2025   | Professional | `@lagoonfertility.ng`   |
+
+`/login` also works: the hospital is worked out from the staff e-mail.
+
+Each hospital has a complete history from its go-live date to today:
+
+- registrations, IUI, IVF/ICSI and FET cycles with outcomes;
+- lab and embryology records, cryostorage and pharmacy;
+- invoices, payments and HMO claims, with prices rising year on year;
+- waiting lists, staff requests and audit logs.
+
+Volumes grow over time as each clinic gets established.
+
+## Accounts
+
+- **Staff:** every seeded staff account starts with the password in `STAFF_INITIAL_PASSWORD` (default `Welcome@2026`). Each user should change it under _My profile & password_. An administrator can issue a one-time temporary password from Admin → Users → _Reset password_, and the user must change it at the next sign-in.
+- **Hospital administrators:**
+  - RHV: `olumide.akinwale@rhvivf.ng`
+  - Medicare: `kayode.fashanu@medicarehospital.ng`
+  - Lagoon: `adaeze.uba@lagoonfertility.ng`
+- **Platform owner (super admin):** `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` (defaults `admin@admin.com` / `Platform@2026`). This account signs in on the normal login page and lands on `/platform`. **Change both before going live.**
+- **New hospitals:** onboard them from the platform console (_Onboard hospital_). The new administrator's one-time password is shown once.
+- **2-step verification:** set `TWO_FACTOR_CODE` to turn it on for doctors, accountants and admins. It is a fixed code until an SMS or e-mail OTP provider is connected.
+
+## Keeping the data current
+
+Seeded activity is anchored to the day it was seeded. Run this once a day (cron or a scheduled task), for example at 00:05:
 
 ```bash
-pnpm build
-pnpm start        # http://localhost:3000 (add -p 3100 for another port)
+pnpm db:roll-forward
 ```
 
-Requirements: Node 20+ (tested on Node 24) and pnpm 10+ (tested on pnpm 11).
+It moves seeded dates forward by the days since the last run, so today's waiting list, scans and due payments stay current. Records that users created themselves are never touched.
 
-## Signing in
+## Deploying
 
-Every demo account uses the password **`Demo@1234`**. The login page shows a quick-pick card for each user.
+### Docker (any VPS: DigitalOcean, Hetzner, AWS Lightsail, …)
 
-| Account                       | Role                                  | Notes                                           |
-| ----------------------------- | ------------------------------------- | ----------------------------------------------- |
-| Demo Admin (`admin@rhv.demo`) | Admin — **full access to everything** | 2-step code `123456`                            |
-| Dr. Ifeoma Nwosu              | Doctor                                | 2-step code `123456`                            |
-| Sade Johnson                  | Accountant                            | 2-step code `123456`                            |
-| Peace Ogaga                   | Front desk                            |                                                 |
-| Grace Otuyo                   | Nurse                                 | Cannot open Billing (demonstrates the 403 page) |
-| Emeka Okoro / Zainab Lawal    | Embryologists                         | Witness PIN for lab moves: `4321`               |
-| Chidi Eze                     | Pharmacist                            |                                                 |
-| Osaze Idemudia                | Manager / approver                    |                                                 |
+```bash
+POSTGRES_PASSWORD='<strong password>' SUPER_ADMIN_PASSWORD='<strong password>' \
+  docker compose --profile app up -d --build
+```
 
-**My profile** (user menu → _My profile & password_): every user can see their own account details (read-only; only an administrator can change them), the permissions their role grants and their recent activity. They can also **change their password** without re-entering the current one, since they are already signed in (8+ characters with upper and lower case, a number and a symbol). Once changed, that user signs in with their own password; Admin → Users → _Reset password_ or **Reset demo data** returns them to `Demo@1234`.
+This starts PostgreSQL and the app on port 3000. On first start the container runs migrations and seeds the database. Restarts never reseed.
 
-The topbar **role switcher** lets you view the app as any role without signing out.
+Put a reverse proxy with HTTPS in front of it, such as Caddy, nginx with certbot, or Cloudflare. Then set `INSECURE_COOKIES=false` so session cookies are marked Secure.
 
-**Hospitals.** The demo has three hospitals, each with its own link and branding: `/h/overcare` (default), `/h/lagoon` (subscription 3 days late) and `/h/bloom` (empty). The same demo users exist in Overcare and Lagoon.
+### Managed hosting (for example Vercel or Render with Neon or Supabase Postgres)
 
-**Platform owner (super admin).** Sign in on the same login page with the super-admin email and password (not shown in the quick-pick list) to reach the platform console at `/platform`. See [PLATFORM-AND-ACCOUNTS.md](PLATFORM-AND-ACCOUNTS.md).
+1. Create a Postgres database and copy its connection string.
+2. Set these environment variables:
+   - `DATABASE_URL`
+   - `DATABASE_SSL=true`
+   - `NEXT_PUBLIC_DATA_MODE=server`
+   - `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`
+   - `STAFF_INITIAL_PASSWORD`
+3. From your machine, with `DATABASE_URL` pointing at the new database, run `pnpm db:seed` once.
+4. Deploy. The build command is `pnpm build`; the start command is `pnpm start`.
+5. Schedule `pnpm db:roll-forward` daily, using a cron job on the host or a GitHub Actions schedule.
 
 ## Scripts
 
-| Command                     | What it does                                                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                  | Development server                                                                                                              |
-| `pnpm build` / `pnpm start` | Production build and server                                                                                                     |
-| `pnpm typecheck`            | `tsc --noEmit` (strict)                                                                                                         |
-| `pnpm lint`                 | ESLint (Next core-web-vitals + TypeScript rules)                                                                                |
-| `pnpm test`                 | Vitest unit tests (schemas, seed, stores, business rules, dashboard reconciliation, permissions)                                |
-| `pnpm test:e2e`             | Playwright: the demo script end-to-end against a production build (`pnpm build` first; `E2E_PORT` picks the port, default 3100) |
-| `pnpm demo:video`           | Records the narrated product walkthrough video to `demo-video/overcare-walkthrough.webm` (`pnpm build` first)                   |
-| `pnpm format`               | Prettier                                                                                                                        |
+| Command                | What it does                                                         |
+| ---------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`             | Development server                                                   |
+| `pnpm build` / `start` | Production build and server                                          |
+| `pnpm db:up` / `down`  | Start / stop the local PostgreSQL container                          |
+| `pnpm db:migrate`      | Apply pending SQL migrations (`db/migrations`)                       |
+| `pnpm db:seed`         | Migrate and (re)seed all hospitals and the platform                  |
+| `pnpm db:roll-forward` | Shift seeded dates forward to today                                  |
+| `pnpm db:verify`       | Validate every stored record against its schema and print summaries  |
+| `pnpm typecheck`       | `tsc --noEmit`                                                       |
+| `pnpm lint`            | ESLint                                                               |
+| `pnpm test`            | Vitest unit tests (run in browser-only mode, no database needed)     |
 
-## Demo data
+## Known limitations
 
-- **Reset demo data** (footer, or Admin → Data tools) restores the exact seed.
-- The seed is anchored to _today_, so appointments, scans and expiries always look current. If you open the app on a later day, a banner offers a reset to move dates forward.
-- Admin → Data tools also exports everything as JSON and imports a previous export (validated with Zod).
+- The lab witness PIN is a fixed value (`4321`). Give each embryologist a personal PIN before clinical use.
+- Paystack payments, WhatsApp and SMS notifications, and the AI assistant run in simulated mode until real API keys and providers are configured. See [PLATFORM-AND-ACCOUNTS.md](PLATFORM-AND-ACCOUNTS.md).
+- 2-step verification uses a fixed code until an OTP provider is connected.
 
-## Where to go next
+## Further reading
 
-- [DEMO-SCRIPT.md](DEMO-SCRIPT.md) — the walkthrough (sections 10–13: accounts, AI, subscription, super admin)
-- [PLATFORM-AND-ACCOUNTS.md](PLATFORM-AND-ACCOUNTS.md) — hospitals, family accounts, payments and fees, subscriptions, AI, going live
-- [ARCHITECTURE.md](ARCHITECTURE.md) — how the app is put together
-- [DECISIONS.md](DECISIONS.md) — choices and deviations from the brief
-- [DATA-DICTIONARY.md](DATA-DICTIONARY.md) — every entity and field
+- [PLATFORM-AND-ACCOUNTS.md](PLATFORM-AND-ACCOUNTS.md): hospitals, family accounts, payments, subscriptions, going live
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the app is put together
+- [DECISIONS.md](DECISIONS.md): design choices
+- [DATA-DICTIONARY.md](DATA-DICTIONARY.md): every entity and field

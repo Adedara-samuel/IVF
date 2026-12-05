@@ -6,9 +6,8 @@ How the multi-hospital platform, patient & family accounts, payments, subscripti
 
 - **One platform, many hospitals.** Each hospital (tenant) has its own link, name, logo, colour, staff, patients and money. One hospital never sees another's data.
 - **Hospital link:** `/h/<slug>` (e.g. `/h/lagoon`). In production each hospital gets a subdomain such as `lagoon.overcare.ng`.
-- **Demo storage:** every store is saved per hospital in `localStorage`. The main demo hospital keeps the original keys (`rhv-ivf:<store>`); the others use `rhv-ivf@<slug>:<store>` (`lib/tenancy.ts`). Platform data (hospitals, invoices, tickets) is shared under `rhv-ivf:platform`.
-- **Production:** a `tenant_id` column on every table, enforced by Postgres row-level security, with the tenant resolved from the subdomain in `proxy.ts`.
-- **Seeded hospitals:** _Overcare IVF_ (active, sample data), _Lagoon Fertility Centre_ (3 days late on its subscription, sample data, purple brand) and _Bloom Women's Hospital_ (starts empty, AI not in plan).
+- **Storage:** PostgreSQL. Every record row carries its `hospital`, and the API only serves the signed-in user's own hospital. Platform data (hospitals, invoices, tickets) is stored under `__platform__` and readable only by the platform owner.
+- **Hospitals:** _Redeemer's Health Village_ (`/h/rhv`, since March 2024, Enterprise), _Medicare Hospital_ (`/h/medicare`, since November 2023, Professional) and _Lagoon Fertility Centre_ (`/h/lagoon`, since October 2025, a few days late on its subscription). New hospitals are onboarded from the platform console.
 
 ## 2. Super admin (platform owner)
 

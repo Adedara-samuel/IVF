@@ -4,7 +4,7 @@ Choices made while building, including where the build deliberately differs from
 
 ## Scope and data
 
-1. **No backend at all.** The brief asked for read-only mock route handlers under `app/api/*`. The product owner asked during the build for "no backend, all mocked", so the route handlers were dropped. Every read and write goes through in-browser Zustand stores saved to `localStorage`.
+1. **Server and database.** Data lives in PostgreSQL behind `app/api/*` (see ARCHITECTURE.md). The Zustand stores stay as the client's working copy, and a sync layer persists them. This kept every screen and business rule unchanged while moving storage, authentication and authorisation to the server. Each record is a `jsonb` row validated by the shared Zod schemas, which avoids maintaining a second relational schema.
 2. **Lazy, deterministic seed.** `lib/seed/build.ts` uses a fixed PRNG (mulberry32, seed `20261008`). The same day always produces identical data, which is tested. Dates are relative to _today_. The seed module loads only on first visit or reset.
 3. **Couple 2's embryo timeline.** The brief says "OCR done today-2d" but also lists D5 blastocysts and a transfer tomorrow. Those can't both be true biologically, so OCR is placed at today-5. The blastocysts are graded today, two are frozen today, and the single 4AA transfer is planned for tomorrow.
 4. **Couple 12 has no episode yet.** Tonye and Preye Cookey are registered and on today's waiting list for a first visit. The front desk opens their episode from the patient file. Trying to register Tonye again triggers duplicate detection.
@@ -26,9 +26,16 @@ Choices made while building, including where the build deliberately differs from
 14. **Pinned to stable majors with good tooling support:** Next 16.4, React 19.3, TypeScript 5.9 (TS 7 lacked typescript-eslint support), TanStack Table 8.21 (v9's API is new), Zod 4, Zustand 5, Tailwind 4.3, framer-motion 12, Vitest 4.1, ESLint 9.
 15. **Git.** The brief asked for a commit after each step. A local repository was initialised and two local commits were made before the product owner asked for no git use; there have been no further commits and nothing has been pushed. Husky + lint-staged are configured for whoever adopts the repository.
 
-## Security (demo only)
+## Security
 
-16. Passwords, the 2-step code (`123456`) and the witness PIN (`4321`) are checked in the browser. This is a presentation build, not a secure system; production would need a real identity provider and server-side authorisation.
+16. Security measures:
+    - Passwords are hashed with scrypt and checked on the server.
+    - Sessions use httpOnly cookies.
+    - An account locks for 15 minutes after 5 failed sign-ins.
+    - Every API write is checked against the user's role and re-validated.
+    - Temporary passwords issued by an administrator are one-time and must be changed at the next sign-in.
+
+    Still to do before clinical use: per-embryologist witness PINs (currently a fixed `4321`) and a real SMS or e-mail OTP provider for 2-step verification (currently an optional fixed code, `TWO_FACTOR_CODE`).
 
 ## Accounts
 

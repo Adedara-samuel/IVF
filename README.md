@@ -1,11 +1,14 @@
 # Overcare IVF
 
-IVF-only clinic management demo (Next.js 16, TypeScript, Tailwind v4, shadcn/ui, Zustand). Runs fully in the browser on synthetic data.
+Multi-hospital IVF clinic management platform (Next.js 16, TypeScript, PostgreSQL). Covers registration, cycles, lab and embryology, cryostorage, pharmacy, billing, HMO claims, wallets and a platform console for subscriptions.
 
 ```bash
-pnpm install && pnpm dev
+pnpm install
+cp .env.example .env
+pnpm db:up && pnpm db:seed   # PostgreSQL in Docker + data for all hospitals
+pnpm dev                     # http://localhost:3000
 ```
 
-Sign in as **Demo Admin** (password `Demo@1234`, 2-step code `123456`) for full access.
+Staff accounts are listed in `seed-accounts.local.txt` after seeding. Setup, accounts, deployment and the daily roll-forward job are covered in [docs/README.md](docs/README.md).
 
-Documentation: [docs/README.md](docs/README.md) · [Demo script](docs/DEMO-SCRIPT.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Data dictionary](docs/DATA-DICTIONARY.md)
+Documentation: [docs/README.md](docs/README.md) · [Platform & accounts](docs/PLATFORM-AND-ACCOUNTS.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Data dictionary](docs/DATA-DICTIONARY.md)
