@@ -25,6 +25,7 @@ import { clearTenantData, DEFAULT_TENANT, slugify } from "@/lib/tenancy";
 import { nowIso, shiftDate, todayIso } from "@/lib/utils/dates";
 import { newId, nextSequence, pad } from "@/lib/utils/ids";
 import { DEFAULT_GATEWAY_FEES } from "@/lib/wallet/fees";
+import { seedInvoicesFor, seedPlatformAuditFor, seedTenantsFor, seedTicketsFor } from "@/lib/seed/platform";
 
 /**
  * Super admin (platform owner). Signs in on the normal login page; this account is not a hospital user and is
@@ -70,175 +71,6 @@ export const tenantSettingsSchema = z.object({
 });
 export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;
 
-function seedTenants(): Tenant[] {
-  const today = todayIso();
-  const created = `${shiftDate(today, -200)}T09:00:00.000Z`;
-  return [
-    {
-      id: "TEN-001",
-      slug: DEFAULT_TENANT,
-      name: "Overcare IVF",
-      shortName: "Overcare IVF",
-      tagline: "IVF & fertility care",
-      primaryColor: "#0F766E",
-      address: "Redemption City, KM 46 Lagos–Ibadan Expressway, Mowe, Ogun State",
-      city: "Mowe",
-      phone: "08030000900",
-      email: "hello@overcare.demo",
-      plan: "professional",
-      feePercent: 1,
-      feeCap: 0,
-      aiEnabled: true,
-      settlement: { bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "OVERCARE IVF LTD" },
-      subaccountCode: "ACCT_ovr7x2k9d1",
-      paidUntil: shiftDate(today, 20),
-      suspended: false,
-      dataMode: "sample",
-      admin: { name: "Demo Admin", email: "admin@rhv.demo", phone: "08030000118" },
-      createdAt: created,
-    },
-    {
-      id: "TEN-002",
-      slug: "lagoon",
-      name: "Lagoon Fertility Centre",
-      shortName: "Lagoon Fertility",
-      tagline: "Fertility & women's health, Lekki",
-      primaryColor: "#6D28D9",
-      address: "14 Admiralty Way, Lekki Phase 1, Lagos",
-      city: "Lagos",
-      phone: "08030000901",
-      email: "care@lagoonfertility.demo",
-      plan: "professional",
-      feePercent: 1.25,
-      feeCap: 5_000,
-      aiEnabled: true,
-      settlement: { bankName: "Zenith Bank", accountNumber: "1012345678", accountName: "LAGOON FERTILITY CENTRE" },
-      subaccountCode: "ACCT_lgn4m8q2z7",
-      paidUntil: shiftDate(today, -3),
-      suspended: false,
-      dataMode: "sample",
-      admin: { name: "Demo Admin", email: "admin@rhv.demo", phone: "08030000118" },
-      createdAt: `${shiftDate(today, -120)}T09:00:00.000Z`,
-    },
-    {
-      id: "TEN-003",
-      slug: "bloom",
-      name: "Bloom Women's Hospital",
-      shortName: "Bloom",
-      tagline: "Women's health & IVF, Abuja",
-      primaryColor: "#BE185D",
-      address: "Plot 22 Aminu Kano Crescent, Wuse 2, Abuja",
-      city: "Abuja",
-      phone: "08030000902",
-      email: "info@bloomhospital.demo",
-      plan: "starter",
-      feePercent: 1,
-      feeCap: 0,
-      aiEnabled: false,
-      settlement: { bankName: "Access Bank", accountNumber: "0698765432", accountName: "BLOOM WOMENS HOSPITAL" },
-      subaccountCode: "ACCT_blm9c3v5h0",
-      paidUntil: shiftDate(today, 330),
-      suspended: false,
-      dataMode: "empty",
-      admin: { name: "Amaka Bello", email: "amaka.bello@bloomhospital.demo", phone: "08030000903" },
-      createdAt: `${shiftDate(today, -30)}T09:00:00.000Z`,
-    },
-  ];
-}
-
-function seedInvoices(tenants: Tenant[]): SubscriptionInvoice[] {
-  const invoices: SubscriptionInvoice[] = [];
-  let n = 0;
-  tenants.forEach((t) => {
-    // three monthly payments ending at the paid-until date
-    for (let k = 3; k >= 1; k -= 1) {
-      n += 1;
-      const periodTo = shiftDate(t.paidUntil, -(k - 1) * 30);
-      const periodFrom = shiftDate(periodTo, -30);
-      invoices.push({
-        id: `INV-S${n}`,
-        number: `OVC-INV-${pad(n, 5)}`,
-        tenantSlug: t.slug,
-        plan: t.plan,
-        months: 1,
-        amount: PLANS[t.plan].monthly,
-        method: k === 2 ? "bank-transfer" : "card",
-        reference: `PSK_SUB_${pad(70000 + n * 37, 6)}`,
-        periodFrom,
-        periodTo,
-        paidBy: t.admin.name,
-        paidAt: `${shiftDate(periodFrom, -1)}T10:15:00.000Z`,
-      });
-    }
-  });
-  return invoices;
-}
-
-function seedTickets(): SupportTicket[] {
-  const today = todayIso();
-  const at = (days: number, time: string) => `${shiftDate(today, days)}T${time}:00.000Z`;
-  return [
-    {
-      id: "TKT-S1",
-      number: "TKT-00001",
-      tenantSlug: DEFAULT_TENANT,
-      subject: "Receipt printer cuts off the last line",
-      category: "technical",
-      priority: "normal",
-      status: "resolved",
-      raisedBy: "Sade Johnson",
-      raisedByEmail: "sade.johnson@rhv.demo",
-      messages: [
-        {
-          id: "TM-1",
-          author: "Sade Johnson",
-          fromPlatform: false,
-          body: "On the front-desk printer the balance line of receipts is cut off. Chrome on Windows.",
-          at: at(-9, "09:12"),
-        },
-        {
-          id: "TM-2",
-          author: "Overcare Support",
-          fromPlatform: true,
-          body: "Thanks — please set the printer's paper size to A4 in the print dialog (it was on Letter). Closing once you confirm.",
-          at: at(-9, "11:40"),
-        },
-        {
-          id: "TM-3",
-          author: "Sade Johnson",
-          fromPlatform: false,
-          body: "Confirmed, that fixed it. Thank you!",
-          at: at(-8, "08:05"),
-        },
-      ],
-      createdAt: at(-9, "09:12"),
-      updatedAt: at(-8, "08:05"),
-    },
-    {
-      id: "TKT-S2",
-      number: "TKT-00002",
-      tenantSlug: "lagoon",
-      subject: "Subscription renewal — can we pay by transfer?",
-      category: "billing",
-      priority: "high",
-      status: "open",
-      raisedBy: "Demo Admin",
-      raisedByEmail: "admin@rhv.demo",
-      messages: [
-        {
-          id: "TM-4",
-          author: "Demo Admin",
-          fromPlatform: false,
-          body: "Our card was declined for this month's renewal. Can we pay the subscription by bank transfer instead?",
-          at: at(-2, "14:30"),
-        },
-      ],
-      createdAt: at(-2, "14:30"),
-      updatedAt: at(-2, "14:30"),
-    },
-  ];
-}
-
 export interface PlatformState {
   tenants: Tenant[];
   gatewayFees: GatewayFees;
@@ -268,13 +100,13 @@ export interface PlatformState {
 }
 
 const defaults = () => {
-  const tenants = seedTenants();
+  const tenants = seedTenantsFor();
   return {
     tenants,
     gatewayFees: { ...DEFAULT_GATEWAY_FEES },
-    invoices: seedInvoices(tenants),
-    tickets: seedTickets(),
-    audit: [] as PlatformAuditEvent[],
+    invoices: seedInvoicesFor(tenants),
+    tickets: seedTicketsFor(),
+    audit: seedPlatformAuditFor(),
     superAdmin: false,
   };
 };

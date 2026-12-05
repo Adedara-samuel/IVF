@@ -1,6 +1,7 @@
 import type { SeedData } from "@/lib/seed/types";
 import { APP_CONFIG } from "@/lib/config";
 import type { Tenant } from "@/lib/schemas/platform";
+import { hospitalProfile } from "@/lib/seed/hospitals";
 import { effectiveStatus, statusMessage } from "@/lib/platform/subscription";
 import { audit, useAuditStore } from "@/lib/stores/audit";
 import { hasPersisted, setWriteBlock } from "@/lib/stores/core";
@@ -110,12 +111,12 @@ async function seedFor(tenant: Tenant | undefined): Promise<SeedData> {
 export function applyTenant(tenant: Tenant | undefined): void {
   if (!tenant) return;
   const settings = useSettingsStore.getState();
-  const branches =
-    tenant.slug === DEFAULT_TENANT
-      ? settings.branches.map((b) =>
-          b.name === "RHV IVF Centre, Redemption City" ? { ...b, name: "Overcare IVF Centre, Redemption City" } : b,
-        )
-      : [{ id: "BR-01", name: `${tenant.name}, ${tenant.city}`, short: tenant.city, address: tenant.address }];
+  const known = hospitalProfile(tenant.slug)?.branch;
+  const main = known
+    ? { id: "BR-01", ...known }
+    : { id: "BR-01", name: `${tenant.name}, ${tenant.city}`, short: tenant.city, address: tenant.address };
+  // keep branches the hospital added itself; the main branch follows the platform profile
+  const branches = [main, ...settings.branches.filter((b) => b.id !== "BR-01" && settings.clinic.clinicName === tenant.name)];
   if (settings.clinic.clinicName !== tenant.name || JSON.stringify(settings.branches) !== JSON.stringify(branches)) {
     settings.setBranding(tenant.name, branches);
   }

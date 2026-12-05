@@ -11,7 +11,7 @@ import { APP_CONFIG } from "@/lib/config";
  * and the tenant is resolved from the request's subdomain.
  */
 
-export const DEFAULT_TENANT = "overcare";
+export const DEFAULT_TENANT = "rhv";
 const ACTIVE_KEY = `${APP_CONFIG.storagePrefix}:active-tenant`;
 
 function safeStorage(): Storage | null {
