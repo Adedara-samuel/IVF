@@ -5,7 +5,7 @@ node_modules
 .env
 .env.*
 !.env.example
-seed-accounts.local.txt
+seed-accounts*.txt
 test-results
 playwright-report
 demo-video

@@ -4,7 +4,8 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .env
-.env.local
+.env.*
+!.env.example
 playwright-report
 test-results
 coverage
@@ -13,4 +14,4 @@ coverage
 demo-video
 
 # seeded account list (contains initial passwords)
-seed-accounts.local.txt
+seed-accounts*.txt
