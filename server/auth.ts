@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { TWO_FACTOR_ROLES } from "@/lib/permissions";
 import type { Staff } from "@/lib/schemas/admin";
 import type { Tenant } from "@/lib/schemas/platform";
@@ -109,16 +110,46 @@ export async function changePassword(session: Session, next: string): Promise<vo
   if (failed) throw new HttpError(422, failed.message);
   if (await checkStaffPassword(session.hospital, session.staffId, next))
     throw new HttpError(422, "Choose a password different from your current one");
-  const hash = await hashPassword(next);
+  await setStaffPassword(session.hospital, session.staffId, next);
+}
+
+/** Gives a staff member a new one-time password (shown once to the administrator who reset it). */
+export async function resetPassword(session: Session, staffId: string): Promise<string> {
+  if (session.kind !== "staff" || !session.hospital || !["admin", "hr"].includes(session.role ?? ""))
+    throw new HttpError(403, "Only an administrator can reset passwords.");
+  const member = await staffById(session.hospital, staffId);
+  if (!member) throw new HttpError(404, "Staff member not found");
+  const temp = temporaryPassword();
+  await setStaffPassword(session.hospital, staffId, temp);
+  failures.delete(`${session.hospital}:${member.email.toLowerCase()}`);
+  return temp;
+}
+
+export async function setStaffPassword(hospital: string, staffId: string, password: string): Promise<void> {
+  const hash = await hashPassword(password);
   await sql()`
-    INSERT INTO credentials (hospital, staff_id, password_hash) VALUES (${session.hospital}, ${session.staffId}, ${hash})
+    INSERT INTO credentials (hospital, staff_id, password_hash) VALUES (${hospital}, ${staffId}, ${hash})
     ON CONFLICT (hospital, staff_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, changed_at = now()`;
 }
 
-export async function resetPassword(session: Session, staffId: string): Promise<void> {
-  if (session.kind !== "staff" || !session.hospital || !["admin", "hr"].includes(session.role ?? ""))
-    throw new HttpError(403, "Only an administrator can reset passwords.");
-  await sql()`DELETE FROM credentials WHERE hospital = ${session.hospital} AND staff_id = ${staffId}`;
+/** Readable one-time password that satisfies the password policy, e.g. "Kite-4821-Moss!". */
+export function temporaryPassword(): string {
+  const words = ["Kite", "Moss", "Reef", "Palm", "Dune", "Lake", "Fern", "Opal", "Sage", "Wren", "Iris", "Jade"];
+  const bytes = randomBytes(4);
+  const w = (i: number) => words[(bytes[i] ?? 0) % words.length] ?? "Kite";
+  return `${w(0)}-${1000 + (bytes.readUInt16BE(1) % 9000)}-${w(3).toLowerCase()}!`;
+}
+
+// --- brute-force protection: 5 failed attempts per account lock it for 15 minutes (per server instance)
+const failures = new Map<string, { count: number; until: number }>();
+function lockedOut(key: string): boolean {
+  const f = failures.get(key);
+  return Boolean(f && f.count >= 5 && f.until > Date.now());
+}
+function noteFailure(key: string): void {
+  const f = failures.get(key);
+  const fresh = !f || f.until < Date.now();
+  failures.set(key, { count: fresh ? 1 : f.count + 1, until: Date.now() + 15 * 60_000 });
 }
 
 export async function customPasswordIds(hospital: string): Promise<string[]> {
