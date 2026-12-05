@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { z } from "zod";
-import { KeyRound, Pencil, Plus, UserCheck, UserX } from "lucide-react";
+import { Copy, KeyRound, Pencil, Plus, UserCheck, UserX } from "lucide-react";
+import { toast } from "sonner";
 import { SelectField, TextField, TextareaField } from "@/components/forms/fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +30,7 @@ import { phone } from "@/lib/schemas/common";
 import { StaffRole, type Staff } from "@/lib/schemas/admin";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useStaffStore } from "@/lib/stores/staff";
+import { DATA_MODE, flushAll } from "@/lib/sync/client";
 
 const userForm = z.object({
   name: z.string().trim().min(3, "Enter the full name"),
@@ -57,6 +59,17 @@ export function UsersPanel() {
     branchId: "BR-01",
     note: "",
   });
+
+  const [issued, setIssued] = useState<{ name: string; email: string; password: string } | null>(null);
+  const issuePassword = async (member: Staff) => {
+    try {
+      const password = await resetUserPassword(member.id);
+      if (password) setIssued({ name: member.name, email: member.email, password });
+      else toast.success(`Password reset for ${member.name}`);
+    } catch (e) {
+      toast.error("Could not reset the password", { description: e instanceof Error ? e.message : undefined });
+    }
+  };
 
   const open = (s: Staff | "new") => {
     form.reset(
@@ -111,17 +124,13 @@ export function UsersPanel() {
                 </Button>
               }
               title={`Reset password for ${row.original.name}?`}
-              description={`Their personal password is removed and they sign in with the demo password (${APP_CONFIG.demoPassword}) until they set a new one on their profile.`}
+              description={
+                DATA_MODE === "server"
+                  ? "Their current password stops working. You will get a one-time password to give them; they choose their own on My profile after signing in."
+                  : `They sign in with the default password (${APP_CONFIG.demoPassword}) until they set a new one on their profile.`
+              }
               confirmLabel="Reset password"
-              onConfirm={() => {
-                run(
-                  () => {
-                    resetUserPassword(row.original.id);
-                    return true;
-                  },
-                  { success: `Password reset for ${row.original.name}` },
-                );
-              }}
+              onConfirm={() => void issuePassword(row.original)}
             />
             <ConfirmDialog
               trigger={
@@ -156,7 +165,7 @@ export function UsersPanel() {
   return (
     <SectionCard
       title="Users"
-      description={`Staff accounts. Users sign in with the demo password (${APP_CONFIG.demoPassword}) until they set their own on My profile.`}
+      description="Staff accounts. New users receive a one-time password to sign in, then choose their own on My profile."
       actions={
         canEdit ? (
           <Button size="sm" onClick={() => open("new")}>
@@ -173,6 +182,32 @@ export function UsersPanel() {
         exportTitle="Users"
         initialHidden={{ note: false }}
       />
+      <Dialog open={issued !== null} onOpenChange={(o) => (!o ? setIssued(null) : undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>One-time password for {issued?.name}</DialogTitle>
+            <DialogDescription>
+              Give this to {issued?.name} privately. It is shown only once; they should change it on My profile after
+              signing in with {issued?.email}.
+            </DialogDescription>
+          </DialogHeader>
+          <code className="bg-muted rounded-md p-3 text-center font-mono text-lg tracking-wide select-all">
+            {issued?.password}
+          </code>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void navigator.clipboard?.writeText(issued?.password ?? "");
+                toast.success("Copied");
+              }}
+            >
+              <Copy aria-hidden="true" /> Copy
+            </Button>
+            <Button onClick={() => setIssued(null)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={editing !== null} onOpenChange={(o) => (!o ? setEditing(null) : undefined)}>
         <DialogContent>
           <DialogHeader>
@@ -186,11 +221,16 @@ export function UsersPanel() {
               noValidate
               className="grid gap-4"
               onSubmit={form.handleSubmit((v) => {
+                const isNew = editing === "new";
                 const res = run(
-                  () => (editing === "new" ? add({ ...v, active: true }) : editing ? update(editing.id, v) : undefined),
-                  { success: editing === "new" ? "User added" : "User updated", setError: form.setError },
+                  () => (isNew ? add({ ...v, active: true }) : editing ? update(editing.id, v) : undefined),
+                  { success: isNew ? "User added" : "User updated", setError: form.setError },
                 );
                 if (res) setEditing(null);
+                if (res && isNew && DATA_MODE === "server") {
+                  const created = useStaffStore.getState().staff.find((s) => s.email === v.email);
+                  if (created) void flushAll().then(() => issuePassword(created));
+                }
               })}
             >
               <TextField control={form.control} name="name" label="Full name" required />

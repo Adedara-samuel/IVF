@@ -1,8 +1,10 @@
 import type { z } from "zod";
 import { create, type StateCreator } from "zustand";
-import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { createJSONStorage, persist, type PersistStorage, type StateStorage } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import { APP_CONFIG } from "@/lib/config";
+import { DATA_MODE, registerSyncedStore, serverStorage } from "@/lib/sync/client";
+import { isSyncedStore } from "@/lib/sync/registry";
 import { scopedKey } from "@/lib/tenancy";
 
 /** Error thrown by store actions; `fieldErrors` maps form paths to messages. */
@@ -83,18 +85,26 @@ export function createDomainStore<S extends object>(
   init: DomainInit<S>,
   options: DomainStoreOptions = {},
 ) {
-  return create<S>()(
+  const version = options.version ?? 1;
+  const onServer = DATA_MODE === "server" && isSyncedStore(name);
+  const store = create<S>()(
     persist(immer(init), {
       name: `${APP_CONFIG.storagePrefix}:${name}`,
-      version: options.version ?? 1,
+      version,
       migrate: options.migrate as ((persisted: unknown, version: number) => S) | undefined,
       skipHydration: true,
-      storage: createJSONStorage(() => (options.shared ? localStorage : tenantStorage)),
+      storage: onServer
+        ? (serverStorage(name, version) as PersistStorage<S>)
+        : createJSONStorage(() => (options.shared ? localStorage : tenantStorage)),
     }),
   );
+  if (onServer) registerSyncedStore(name, store as unknown as Parameters<typeof registerSyncedStore>[1]);
+  return store;
 }
 
-/** True when a store has something saved for the active hospital. */
+/** True when a store has something saved for the active hospital (always true for server-backed stores). */
 export function hasPersisted(persistName: string): boolean {
+  const name = persistName.replace(`${APP_CONFIG.storagePrefix}:`, "");
+  if (DATA_MODE === "server" && isSyncedStore(name)) return true;
   return localStorage.getItem(scopedKey(persistName)) !== null;
 }

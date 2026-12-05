@@ -11,6 +11,8 @@ export interface Credential {
  */
 export interface CredentialState {
   credentials: Record<string, Credential>;
+  /** Server mode: when the signed-in user's password was last changed (null = still the initial password). */
+  serverChangedAt?: string | null;
   set: (staffId: string, credential: Credential) => void;
   clear: (staffId: string) => void;
   reset: () => void;

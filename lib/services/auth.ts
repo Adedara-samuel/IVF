@@ -5,6 +5,7 @@ import { assert, DomainError, validate } from "@/lib/stores/core";
 import { useCredentialStore } from "@/lib/stores/credentials";
 import { currentActorId } from "@/lib/stores/session";
 import { useStaffStore } from "@/lib/stores/staff";
+import { api, DATA_MODE } from "@/lib/sync/client";
 import { nowIso } from "@/lib/utils/dates";
 
 export const PASSWORD_RULES: { id: string; label: string; test: (v: string) => boolean }[] = [
@@ -32,7 +33,7 @@ export const changePasswordSchema = z
   .refine((v) => v.next === v.confirm, { message: "The passwords do not match", path: ["confirm"] });
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
-/** SHA-256 of the password salted with the user id (demo-grade; a real system hashes server-side). */
+/** Sandbox mode only: SHA-256 of the password salted with the user id. The server uses scrypt. */
 export async function hashPassword(staffId: string, password: string): Promise<string> {
   const data = new TextEncoder().encode(`${staffId}:${password}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
@@ -57,6 +58,17 @@ export async function changeOwnPassword(input: ChangePasswordInput): Promise<voi
   const staffId = currentActorId();
   const member = useStaffStore.getState().staff.find((s) => s.id === staffId);
   if (!member) throw new DomainError("You need to be signed in to change your password");
+  if (DATA_MODE === "server") {
+    try {
+      await api("/api/auth/password", { body: { next: v.next } });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not change the password";
+      throw new DomainError(message, { next: message });
+    }
+    useCredentialStore.setState({ serverChangedAt: nowIso() });
+    audit("update", "credential", "Changed own password", staffId);
+    return;
+  }
   if (await verifyPassword(staffId, v.next)) {
     throw new DomainError("Choose a password different from your current one", {
       next: "Choose a password different from your current one",
@@ -66,10 +78,19 @@ export async function changeOwnPassword(input: ChangePasswordInput): Promise<voi
   audit("update", "credential", "Changed own password", staffId);
 }
 
-/** Admin action: return a user to the demo password. */
-export function resetUserPassword(staffId: string): void {
+/**
+ * Admin action. On the server: issues a one-time password (returned so the admin can pass it on).
+ * In the sandbox: returns the user to the sandbox password.
+ */
+export async function resetUserPassword(staffId: string): Promise<string | null> {
   const member = useStaffStore.getState().staff.find((s) => s.id === staffId);
   assert(member, "User not found");
+  if (DATA_MODE === "server") {
+    const res = await api<{ temporaryPassword: string }>("/api/auth/password", { body: { resetStaffId: staffId } });
+    audit("update", "credential", `Issued a one-time password to ${member.name}`, staffId);
+    return res.temporaryPassword;
+  }
   useCredentialStore.getState().clear(staffId);
-  audit("update", "credential", `Reset password for ${member.name} to the demo default`, staffId);
+  audit("update", "credential", `Reset password for ${member.name} to the default`, staffId);
+  return null;
 }

@@ -43,12 +43,13 @@ async function checkStaffPassword(hospital: string, staffId: string, password: s
 }
 
 export type LoginResult =
-  | { status: "ok"; kind: "staff" | "platform" }
-  | { status: "verify"; name: string };
+  | { status: "ok"; kind: "staff" | "platform"; hospital?: string }
+  | { status: "verify"; name: string; hospital: string };
 
 const INVALID = "Email or password is incorrect.";
 
-export async function login(hospital: string, email: string, password: string): Promise<LoginResult> {
+export async function login(requestedHospital: string, email: string, password: string): Promise<LoginResult> {
+  let hospital = requestedHospital;
   const normalized = email.trim().toLowerCase();
 
   // platform owner
@@ -67,12 +68,23 @@ export async function login(hospital: string, email: string, password: string): 
     return { status: "ok", kind: "platform" };
   }
 
+  // staff sign in with their work email; the hospital is the one on the link, or the one that email belongs to
+  let member = hospital ? await staffByEmail(hospital, normalized) : null;
+  if (!member) {
+    const found = await sql()<{ hospital: string; data: Staff }[]>`
+      SELECT hospital, data FROM records
+      WHERE store = 'staff' AND collection = 'staff' AND NOT deleted AND hospital <> ${PLATFORM_KEY}
+        AND lower(data->>'email') = ${normalized}`;
+    if (found.length === 1 && found[0]) {
+      hospital = found[0].hospital;
+      member = found[0].data;
+    }
+  }
   const tenant = await tenantRecord(hospital);
-  if (!tenant) throw new HttpError(404, "This hospital link is not recognised.");
+  if (!tenant) throw new HttpError(401, INVALID);
   const key = `${hospital}:${normalized}`;
   if (lockedOut(key))
     throw new HttpError(429, "Too many failed attempts. Wait 15 minutes or ask an administrator to reset your password.");
-  const member = await staffByEmail(hospital, normalized);
   if (!member || !(await checkStaffPassword(hospital, member.id, password))) {
     noteFailure(key);
     await recordAudit(hospital, "access-denied", "session", `Failed sign-in attempt for ${normalized}`);
@@ -94,7 +106,7 @@ export async function login(hospital: string, email: string, password: string): 
     role: member.role,
     verified: !needsCode,
   });
-  return needsCode ? { status: "verify", name: member.name } : { status: "ok", kind: "staff" };
+  return needsCode ? { status: "verify", name: member.name, hospital } : { status: "ok", kind: "staff", hospital };
 }
 
 export async function verifyCode(session: Session | null, code: string): Promise<void> {
