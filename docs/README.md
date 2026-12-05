@@ -84,18 +84,9 @@ This starts PostgreSQL and the app on port 3000. On first start the container ru
 
 Put a reverse proxy with HTTPS in front of it, such as Caddy, nginx with certbot, or Cloudflare. Then set `INSECURE_COOKIES=false` so session cookies are marked Secure.
 
-### Managed hosting (for example Vercel or Render with Neon or Supabase Postgres)
+### Vercel + Neon Postgres (recommended)
 
-1. Create a Postgres database and copy its connection string.
-2. Set these environment variables:
-   - `DATABASE_URL`
-   - `DATABASE_SSL=true`
-   - `NEXT_PUBLIC_DATA_MODE=server`
-   - `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`
-   - `STAFF_INITIAL_PASSWORD`
-3. From your machine, with `DATABASE_URL` pointing at the new database, run `pnpm db:seed` once.
-4. Deploy. The build command is `pnpm build`; the start command is `pnpm start`.
-5. Schedule `pnpm db:roll-forward` daily, using a cron job on the host or a GitHub Actions schedule.
+Step-by-step guide: [deploy/VERCEL.md](../deploy/VERCEL.md). The daily roll-forward runs as a Vercel Cron job (`vercel.json`). A self-hosted Docker setup is described in [deploy/README.md](../deploy/README.md).
 
 ## Scripts
 
