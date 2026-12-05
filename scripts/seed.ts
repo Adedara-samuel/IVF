@@ -63,12 +63,14 @@ async function main(): Promise<void> {
       WHERE hospital = ${tenant.slug} AND store = 'staff' AND collection = 'staff' AND NOT deleted ORDER BY ord`;
     await sql()`
       INSERT INTO credentials ${sql()(
-        staff.map((s) => ({ hospital: tenant.slug, staff_id: s.id, password_hash: initialHash })),
+        staff.map((s) => ({ hospital: tenant.slug, staff_id: s.id, password_hash: initialHash, must_change: true })),
         "hospital",
         "staff_id",
         "password_hash",
+        "must_change",
       )}
-      ON CONFLICT (hospital, staff_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, changed_at = now()`;
+      ON CONFLICT (hospital, staff_id) DO UPDATE
+        SET password_hash = EXCLUDED.password_hash, must_change = true, changed_at = now()`;
     accounts.push(`${tenant.name} — sign in at /h/${tenant.slug} (initial password for all staff: ${initial})`);
     staff.forEach((s) => accounts.push(`  ${s.role.padEnd(13)} ${s.name.padEnd(26)} ${s.email}`));
     accounts.push("");

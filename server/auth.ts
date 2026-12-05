@@ -122,7 +122,7 @@ export async function changePassword(session: Session, next: string): Promise<vo
   if (failed) throw new HttpError(422, failed.message);
   if (await checkStaffPassword(session.hospital, session.staffId, next))
     throw new HttpError(422, "Choose a password different from your current one");
-  await setStaffPassword(session.hospital, session.staffId, next);
+  await setStaffPassword(session.hospital, session.staffId, next, false);
 }
 
 /** Gives a staff member a new one-time password (shown once to the administrator who reset it). */
@@ -137,11 +137,14 @@ export async function resetPassword(session: Session, staffId: string): Promise<
   return temp;
 }
 
-export async function setStaffPassword(hospital: string, staffId: string, password: string): Promise<void> {
+/** `mustChange`: the password was issued by someone else (initial account or reset) and must be replaced. */
+export async function setStaffPassword(hospital: string, staffId: string, password: string, mustChange = true): Promise<void> {
   const hash = await hashPassword(password);
   await sql()`
-    INSERT INTO credentials (hospital, staff_id, password_hash) VALUES (${hospital}, ${staffId}, ${hash})
-    ON CONFLICT (hospital, staff_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, changed_at = now()`;
+    INSERT INTO credentials (hospital, staff_id, password_hash, must_change)
+    VALUES (${hospital}, ${staffId}, ${hash}, ${mustChange})
+    ON CONFLICT (hospital, staff_id) DO UPDATE
+      SET password_hash = EXCLUDED.password_hash, must_change = EXCLUDED.must_change, changed_at = now()`;
 }
 
 /** Readable one-time password that satisfies the password policy, e.g. "Kite-4821-Moss!". */
@@ -170,9 +173,10 @@ export async function customPasswordIds(hospital: string): Promise<string[]> {
 }
 
 export async function passwordChangedAt(hospital: string, staffId: string): Promise<string | null> {
-  const rows = await sql()<{ changed_at: Date }[]>`
-    SELECT changed_at FROM credentials WHERE hospital = ${hospital} AND staff_id = ${staffId}`;
-  return rows[0]?.changed_at.toISOString() ?? null;
+  const rows = await sql()<{ changed_at: Date; must_change: boolean }[]>`
+    SELECT changed_at, must_change FROM credentials WHERE hospital = ${hospital} AND staff_id = ${staffId}`;
+  const row = rows[0];
+  return row && !row.must_change ? row.changed_at.toISOString() : null;
 }
 
 /** Server-originated entry in the hospital's audit log (e.g. failed sign-ins). */
