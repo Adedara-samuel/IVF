@@ -19,6 +19,7 @@
     "db:down": "docker compose down",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "db:verify": "tsx --env-file-if-exists=.env scripts/verify-data.ts",
     "db:setup": "pnpm db:up && pnpm db:seed",
     "prepare": "husky"
   },
