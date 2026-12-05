@@ -27,9 +27,6 @@ import { signOut, switchBranch, switchRole } from "@/lib/services/workflows";
 import { useSessionStore } from "@/lib/stores/session";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useStaffStore } from "@/lib/stores/staff";
-import { DATA_MODE } from "@/lib/sync/client";
-
-const LIVE = DATA_MODE === "server";
 import { useUiStore } from "@/lib/stores/ui";
 import { DATA_MODE } from "@/lib/sync/client";
 

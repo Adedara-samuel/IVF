@@ -38,8 +38,17 @@ export function scopedKey(persistName: string, slug: string = activeTenantSlug()
   return `${APP_CONFIG.storagePrefix}@${slug}:${store}`;
 }
 
+const tenantStoreCache = new Map<string, unknown>();
+
+/** Server mode: the platform console loads other hospitals' stores from the API and keeps them here. */
+export function cacheTenantStore(slug: string, store: string, state: unknown): void {
+  tenantStoreCache.set(`${slug}:${store}`, state);
+}
+
 /** Read another tenant's persisted store without switching to it (used by the super-admin console). */
 export function readTenantStore<T>(slug: string, store: string): T | null {
+  const cached = tenantStoreCache.get(`${slug}:${store}`);
+  if (cached) return cached as T;
   const raw = safeStorage()?.getItem(scopedKey(`${APP_CONFIG.storagePrefix}:${store}`, slug));
   if (!raw) return null;
   try {

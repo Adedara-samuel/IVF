@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { DemoTour } from "@/components/layout/demo-tour";
 import { Footer, ResetDemoButton } from "@/components/layout/footer";
+import { DATA_MODE } from "@/lib/sync/client";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { useHotkeys } from "@/hooks/use-hotkeys";
@@ -114,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </AlertDescription>
             </Alert>
           ) : null}
-          {stale ? (
+          {stale && DATA_MODE !== "server" ? (
             <Alert className="no-print mb-4">
               <CalendarClock aria-hidden="true" />
               <AlertTitle>Demo dates are from {formatDate(seedDay)}</AlertTitle>

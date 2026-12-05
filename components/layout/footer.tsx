@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { useTenant } from "@/hooks/use-tenant";
+import { useActiveTenant } from "@/hooks/use-tenant";
 import { APP_CONFIG } from "@/lib/config";
 import { rootReset } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui";
@@ -56,7 +56,7 @@ export function Footer() {
   const tourActive = useUiStore((s) => s.tourActive);
   const startTour = useUiStore((s) => s.startTour);
   const endTour = useUiStore((s) => s.endTour);
-  const tenant = useTenant();
+  const tenant = useActiveTenant();
   if (LIVE)
     return (
       <footer className="no-print text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs md:px-6">

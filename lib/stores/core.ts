@@ -93,9 +93,9 @@ export function createDomainStore<S extends object>(
       version,
       migrate: options.migrate as ((persisted: unknown, version: number) => S) | undefined,
       skipHydration: true,
-      storage: onServer
-        ? (serverStorage(name, version) as PersistStorage<S>)
-        : createJSONStorage(() => (options.shared ? localStorage : tenantStorage)),
+      storage: (onServer
+        ? serverStorage(name, version)
+        : createJSONStorage(() => (options.shared ? localStorage : tenantStorage))) as PersistStorage<unknown>,
     }),
   );
   if (onServer) registerSyncedStore(name, store as unknown as Parameters<typeof registerSyncedStore>[1]);
