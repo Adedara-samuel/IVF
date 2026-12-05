@@ -7,6 +7,7 @@
  *   pnpm db:seed --only=medicare # one hospital
  *   pnpm db:seed --if-empty      # only when the database has no hospitals yet (used by the Docker entrypoint)
  */
+import { writeFileSync } from "node:fs";
 import { seedInvoicesFor, seedPlatformAuditFor, seedTenantsFor, seedTicketsFor } from "@/lib/seed/platform";
 import { DEFAULT_GATEWAY_FEES } from "@/lib/wallet/fees";
 import { SERVER_CONFIG } from "@/server/config";
@@ -44,12 +45,37 @@ async function main(): Promise<void> {
     console.log(`platform: ${tenants.length} hospitals, super admin ${SERVER_CONFIG.superAdminEmail}`);
   }
 
+  const accounts: string[] = [
+    "Overcare IVF — seeded accounts (keep private; ask every user to change their password after first sign-in)",
+    "",
+    `Platform console: ${SERVER_CONFIG.superAdminEmail} / ${SERVER_CONFIG.superAdminPassword}`,
+    "",
+  ];
+  const initial = SERVER_CONFIG.staffInitialPassword;
+  const initialHash = await hashPassword(initial);
   for (const tenant of tenants) {
     if (only && tenant.slug !== only) continue;
     const started = Date.now();
     const n = await seedKnownHospital(tenant);
+    // every staff member gets the initial password (same salted hash; each user changes it on first sign-in)
+    const staff = await sql()<{ id: string; name: string; role: string; email: string }[]>`
+      SELECT id, data->>'name' AS name, data->>'role' AS role, data->>'email' AS email FROM records
+      WHERE hospital = ${tenant.slug} AND store = 'staff' AND collection = 'staff' AND NOT deleted ORDER BY ord`;
+    await sql()`
+      INSERT INTO credentials ${sql()(
+        staff.map((s) => ({ hospital: tenant.slug, staff_id: s.id, password_hash: initialHash })),
+        "hospital",
+        "staff_id",
+        "password_hash",
+      )}
+      ON CONFLICT (hospital, staff_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, changed_at = now()`;
+    accounts.push(`${tenant.name} — sign in at /h/${tenant.slug} (initial password for all staff: ${initial})`);
+    staff.forEach((s) => accounts.push(`  ${s.role.padEnd(13)} ${s.name.padEnd(26)} ${s.email}`));
+    accounts.push("");
     console.log(`${tenant.name}: ${n.toLocaleString()} records (${((Date.now() - started) / 1000).toFixed(1)}s)`);
   }
+  writeFileSync("seed-accounts.local.txt", accounts.join("\n"), "utf8");
+  console.log("account list written to seed-accounts.local.txt");
 }
 
 main()
