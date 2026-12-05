@@ -1,5 +1,6 @@
 import type { Staff, StaffRequest, StaffRole } from "@/lib/schemas/admin";
 import { audit } from "@/lib/stores/audit";
+import { DATA_MODE, flushAll, stopSync } from "@/lib/sync/client";
 import { useBillingStore, type RefundRequestInput } from "@/lib/stores/billing";
 import { assert, assertWritable, DomainError } from "@/lib/stores/core";
 import { useWalletStore } from "@/lib/stores/wallet";
@@ -26,6 +27,16 @@ export function signOut(): void {
   const { userId } = useSessionStore.getState();
   if (userId) audit("login", "session", "Signed out", userId);
   useSessionStore.getState().logout();
+  if (DATA_MODE === "server") {
+    // save anything still queued, end the server session, then reload so no data stays in memory
+    void flushAll()
+      .catch(() => undefined)
+      .then(() => fetch("/api/auth/logout", { method: "POST" }))
+      .finally(() => {
+        stopSync();
+        window.location.assign("/login");
+      });
+  }
 }
 
 export function switchRole(role: StaffRole): void {

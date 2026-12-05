@@ -23,6 +23,10 @@ import { audit } from "@/lib/stores/audit";
 import { useSessionStore } from "@/lib/stores/session";
 import { useStaffStore } from "@/lib/stores/staff";
 import { cn } from "@/lib/utils/cn";
+import { api, DATA_MODE } from "@/lib/sync/client";
+import { activeTenantSlug, setActiveTenantSlug } from "@/lib/tenancy";
+
+const LIVE = DATA_MODE === "server";
 
 const loginSchema = z.object({
   email: z.email("Enter a valid email address"),
@@ -67,7 +71,45 @@ export function LoginScreen() {
     router.replace(next.startsWith("/") ? next : "/dashboard");
   };
 
+  const [busy, setBusy] = useState(false);
+  const goTo = (path: string) => window.location.assign(path.startsWith("/") ? path : "/dashboard");
+
+  /** Production: the server checks the password and sets the session cookie; the page then reloads with data. */
+  const onServerSubmit = async (values: LoginInput) => {
+    setFormError(null);
+    setBusy(true);
+    try {
+      const res = await api<{ status: "ok" | "verify"; kind?: "staff" | "platform"; name?: string; hospital?: string }>(
+        "/api/auth/login",
+        { body: { hospital: activeTenantSlug(), email: values.email, password: values.password } },
+      );
+      if (res.hospital) setActiveTenantSlug(res.hospital);
+      if (res.status === "verify") {
+        setPending({ id: "", name: res.name ?? values.email } as Staff);
+        return;
+      }
+      goTo(res.kind === "platform" ? "/platform" : next);
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Sign-in failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onServerCode = async (values: CodeInput) => {
+    setBusy(true);
+    try {
+      await api("/api/auth/verify", { body: { code: values.code } });
+      goTo(next);
+    } catch (e) {
+      codeForm.setError("code", { message: e instanceof Error ? e.message : "That code is not correct." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onSubmit = async (values: LoginInput) => {
+    if (LIVE) return onServerSubmit(values);
     setFormError(null);
     if (await isSuperAdminLogin(values.email, values.password)) {
       signInSuperAdmin();
@@ -78,7 +120,7 @@ export function LoginScreen() {
     if (!member || !(await verifyPassword(member.id, values.password))) {
       audit("access-denied", "session", `Failed sign-in attempt for ${values.email}`);
       setFormError(
-        "Email or password is incorrect. Accounts that have not changed their password use the demo password shown below.",
+        "Email or password is incorrect. Accounts that have not changed their password use the sandbox password shown below.",
       );
       return;
     }
@@ -100,9 +142,10 @@ export function LoginScreen() {
   };
 
   const onCode = (values: CodeInput) => {
+    if (LIVE) return void onServerCode(values);
     if (!pending) return;
     if (values.code !== APP_CONFIG.twoFactorCode) {
-      codeForm.setError("code", { message: "That code is not correct. Use the demo code shown." });
+      codeForm.setError("code", { message: "That code is not correct. Use the sandbox code shown." });
       return;
     }
     complete(pending);
@@ -136,7 +179,11 @@ export function LoginScreen() {
             programmes, pharmacy and billing for IVF teams.
           </p>
         </div>
-        <p className="text-xs text-white/60">Demo build · all patients, staff and records are synthetic.</p>
+        <p className="text-xs text-white/60">
+          {LIVE
+            ? `© ${new Date().getFullYear()} ${APP_CONFIG.name} · Protected health information — authorised staff only.`
+            : "Sandbox build · all patients, staff and records are synthetic."}
+        </p>
         <div className="bg-rose/30 absolute -right-24 -bottom-24 size-80 rounded-full blur-3xl" aria-hidden="true" />
       </section>
 
@@ -165,8 +212,12 @@ export function LoginScreen() {
             </CardTitle>
             <CardDescription>
               {pending
-                ? `Enter the 6-digit code sent to ${pending.name}'s phone. Demo code: ${APP_CONFIG.twoFactorCode}`
-                : "Pick a demo role below or enter your staff email."}
+                ? LIVE
+                  ? `Enter the 6-digit code sent to ${pending.name}'s phone.`
+                  : `Enter the 6-digit code sent to ${pending.name}'s phone. Sandbox code: ${APP_CONFIG.twoFactorCode}`
+                : LIVE
+                  ? "Use your work email and password."
+                  : "Pick a sandbox user below or enter your staff email."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -208,15 +259,19 @@ export function LoginScreen() {
                     type="password"
                     required
                     autoComplete="current-password"
-                    description={`Demo password (until a user changes it): ${APP_CONFIG.demoPassword}`}
+                    description={
+                      LIVE
+                        ? "Forgot your password? Ask your hospital administrator to issue a one-time password."
+                        : `Sandbox password (until a user changes it): ${APP_CONFIG.demoPassword}`
+                    }
                   />
                   {formError ? (
                     <p role="alert" className="text-destructive text-sm">
                       {formError}
                     </p>
                   ) : null}
-                  <Button type="submit">
-                    <LogIn aria-hidden="true" /> Sign in
+                  <Button type="submit" disabled={busy}>
+                    <LogIn aria-hidden="true" /> {busy ? "Signing in…" : "Sign in"}
                   </Button>
                 </form>
               </Form>
@@ -224,10 +279,15 @@ export function LoginScreen() {
           </CardContent>
         </Card>
 
-        {!pending ? (
+        {params.get("expired") ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            Your session ended. Please sign in again.
+          </p>
+        ) : null}
+        {!pending && !LIVE ? (
           <div className="w-full max-w-3xl">
             <p className="text-muted-foreground mb-2 text-center text-xs font-medium tracking-wide uppercase">
-              Quick pick — demo users
+              Quick pick — sandbox users
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {staff
