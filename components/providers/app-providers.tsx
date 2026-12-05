@@ -9,7 +9,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_CONFIG } from "@/lib/config";
 import { hydrateAllStores } from "@/lib/stores";
-import { LIVE } from "@/lib/sync/client";
 
 function Splash() {
   return (

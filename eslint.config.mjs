@@ -24,6 +24,16 @@ const config = [
       "@next/next/no-img-element": "off",
     },
   },
+  {
+    // command-line tools (migrate / seed / verify / roll-forward) report progress on stdout
+    files: ["scripts/**"],
+    rules: { "no-console": "off" },
+  },
+  {
+    // sign-out / session expiry deliberately do a full page load to drop all in-memory patient data
+    files: ["lib/services/workflows.ts", "lib/sync/client.ts", "components/platform/platform-shell.tsx"],
+    rules: { "@next/next/no-location-assign-relative-destination": "off" },
+  },
 ];
 
 export default config;

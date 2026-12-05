@@ -284,21 +284,23 @@ export function DataTable<T>({
         <div ref={scrollRef} className="relative max-h-[640px] overflow-auto rounded-xl border">
           <Table>
             {header}
-            <TableBody style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-              {virtualizer.getVirtualItems().map((vi) => {
-                const row = rows[vi.index];
-                return row
-                  ? renderRow(row, {
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      display: "table",
-                      tableLayout: "fixed",
-                      transform: `translateY(${vi.start}px)`,
-                    })
-                  : null;
-              })}
+            {/* spacer rows keep one real table, so body cells share the header's column widths */}
+            <TableBody>
+              {(() => {
+                const items = virtualizer.getVirtualItems();
+                const padTop = items[0]?.start ?? 0;
+                const padBottom = virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0);
+                return (
+                  <>
+                    {padTop > 0 ? <tr aria-hidden="true" style={{ height: padTop }} /> : null}
+                    {items.map((vi) => {
+                      const row = rows[vi.index];
+                      return row ? renderRow(row) : null;
+                    })}
+                    {padBottom > 0 ? <tr aria-hidden="true" style={{ height: padBottom }} /> : null}
+                  </>
+                );
+              })()}
             </TableBody>
           </Table>
         </div>

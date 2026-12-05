@@ -23,7 +23,7 @@ import { phone } from "@/lib/schemas/common";
 import { assert, createDomainStore, DomainError, validate } from "@/lib/stores/core";
 import { clearTenantData, DEFAULT_TENANT, slugify } from "@/lib/tenancy";
 import { nowIso, shiftDate, todayIso } from "@/lib/utils/dates";
-import { newId, nextSequence, pad } from "@/lib/utils/ids";
+import { newId, nextSequence } from "@/lib/utils/ids";
 import { DEFAULT_GATEWAY_FEES } from "@/lib/wallet/fees";
 import { seedInvoicesFor, seedPlatformAuditFor, seedTenantsFor, seedTicketsFor } from "@/lib/seed/platform";
 
