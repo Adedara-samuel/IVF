@@ -17,8 +17,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
       </span>
       <h1 className="text-xl font-semibold">This screen couldn&apos;t load</h1>
       <p className="text-muted-foreground max-w-md text-sm">
-        Something unexpected happened. Try again, go back to the dashboard, or reset the demo data if the problem
-        continues.
+        Something unexpected happened. Try again or go back to the dashboard. If it continues, contact support.
       </p>
       <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={reset}>

@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { WitnessInput } from "@/lib/stores/embryology";
 import { currentActorId } from "@/lib/stores/session";
 import { useStaffStore } from "@/lib/stores/staff";
+import { LIVE } from "@/lib/sync/client";
 
 /** Second-embryologist witness check (witness + PIN). */
 export function WitnessFields({
@@ -59,7 +60,7 @@ export function WitnessFields({
         </p>
       ) : (
         <p id="witness-hint" className="text-muted-foreground text-xs">
-          Demo witness PIN: 4321. The witness must be a different embryologist.
+          {LIVE ? "The witness enters their PIN. The witness must be a different embryologist." : "Sandbox witness PIN: 4321. The witness must be a different embryologist."}
         </p>
       )}
     </fieldset>

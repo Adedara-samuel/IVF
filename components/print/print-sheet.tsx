@@ -4,6 +4,7 @@ import { forwardRef, type ReactNode } from "react";
 import { useActiveTenant } from "@/hooks/use-tenant";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { formatDateTime, nowIso } from "@/lib/utils/dates";
+import { LIVE } from "@/lib/sync/client";
 
 export interface PrintIdentifier {
   label: string;
@@ -44,7 +45,7 @@ export const PrintSheet = forwardRef<
         <div className="text-right">
           <p className="text-base font-semibold">{title}</p>
           <p className="text-[#5B6B6D]">Printed {formatDateTime(nowIso())}</p>
-          <p className="font-semibold text-[#DC2626]">DEMO DATA — not a medical record</p>
+          {LIVE ? <p className="font-semibold">Confidential medical record</p> : <p className="font-semibold text-[#DC2626]">SANDBOX DATA — not a medical record</p>}
         </div>
       </header>
       {identifiers.length > 0 ? (

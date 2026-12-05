@@ -172,7 +172,7 @@ export function DocumentsTab({ ctx }: { ctx: PatientCtx }) {
             <EmptyState
               icon={FileText}
               title="Preview not available"
-              description="This demo file has no stored content (seeded record or large file). In production the file would open from document storage."
+              description="This file was recorded without an attached copy (paper original kept in the patient folder)."
             />
           )}
         </DialogContent>

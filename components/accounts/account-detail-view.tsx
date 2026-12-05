@@ -343,7 +343,7 @@ export function AccountDetailView({ id }: { id: string }) {
                 ) : null}
               </div>
               <p className="mt-3 text-[11px] opacity-70">
-                Paystack dedicated account · BVN ••••{wallet.bvnLast4 ?? "—"} · demo number
+                Paystack dedicated account · BVN ••••{wallet.bvnLast4 ?? "—"}
               </p>
             </>
           ) : (
@@ -643,7 +643,7 @@ export function AccountDetailView({ id }: { id: string }) {
         <TabsContent value="messages" className="mt-4">
           <SectionCard
             title="Messages to the account holder"
-            description="Sent automatically for deposits, deductions, low balance and refunds (WhatsApp in production; logged here in the demo)."
+            description="Sent automatically for deposits, deductions, low balance and refunds (by WhatsApp/SMS; every message is logged here)."
           >
             {messages.length === 0 ? (
               <EmptyState title="No messages yet" />

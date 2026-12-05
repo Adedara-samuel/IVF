@@ -13,6 +13,7 @@ import { audit } from "@/lib/stores/audit";
 import { isDomainError } from "@/lib/stores/core";
 import { downloadBlob } from "@/lib/utils/export";
 import { todayIso } from "@/lib/utils/dates";
+import { LIVE } from "@/lib/sync/client";
 
 export function DataToolsPanel() {
   const canSettings = usePermission("admin.settings");
@@ -31,13 +32,18 @@ export function DataToolsPanel() {
   };
   return (
     <div className="grid gap-4 md:grid-cols-3">
+      {!LIVE ? (
+        <SectionCard
+          title="Reset sandbox data"
+          description="Restore the original synthetic dataset (dates move relative to today)."
+        >
+          <ResetDemoButton size="default" />
+        </SectionCard>
+      ) : null}
       <SectionCard
-        title="Reset demo data"
-        description="Restore the original synthetic dataset (dates move relative to today)."
+        title="Export all data"
+        description={LIVE ? "Download every record of this hospital as one JSON file (for backup or migration)." : "Download every record in this browser as one JSON file."}
       >
-        <ResetDemoButton size="default" />
-      </SectionCard>
-      <SectionCard title="Export all data" description="Download every record in this browser as one JSON file.">
         <Button
           variant="outline"
           onClick={() => {
@@ -52,6 +58,7 @@ export function DataToolsPanel() {
           <Download aria-hidden="true" /> Export JSON
         </Button>
       </SectionCard>
+      {!LIVE ? (
       <SectionCard
         title="Import data"
         description="Replace all records with a previously exported file. Every record is validated first."
@@ -68,6 +75,7 @@ export function DataToolsPanel() {
           <Upload aria-hidden="true" /> Import JSON
         </Button>
       </SectionCard>
+      ) : null}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { useEpisodeStore } from "@/lib/stores/episode";
 import { usePersonStore } from "@/lib/stores/person";
 import { useUiStore } from "@/lib/stores/ui";
+import { LIVE } from "@/lib/sync/client";
 
 interface Step {
   title: string;
@@ -78,7 +79,7 @@ export function DemoTour() {
       },
       {
         title: "Admin & audit",
-        body: "Edit the live permission matrix, configure forms and templates, review the audit trail, and reset the demo.",
+        body: "Edit the live permission matrix, configure forms and templates and review the audit trail.",
         href: "/admin",
       },
     ];
@@ -104,13 +105,13 @@ export function DemoTour() {
         transition={{ duration: 0.2 }}
         className="bg-card no-print fixed right-4 bottom-4 z-50 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border p-4 shadow-xl"
         role="dialog"
-        aria-label="Guided demo"
+        aria-label="Product tour"
       >
         <div className="mb-2 flex items-center justify-between">
           <p className="text-primary flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
-            <Sparkles className="size-3.5" aria-hidden="true" /> Guided demo · {step + 1}/{steps.length}
+            <Sparkles className="size-3.5" aria-hidden="true" /> {LIVE ? "Product tour" : "Guided demo"} · {step + 1}/{steps.length}
           </p>
-          <Button variant="ghost" size="icon" className="size-7" onClick={endTour} aria-label="End guided demo">
+          <Button variant="ghost" size="icon" className="size-7" onClick={endTour} aria-label="End tour">
             <X />
           </Button>
         </div>

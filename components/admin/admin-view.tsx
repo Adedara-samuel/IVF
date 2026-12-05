@@ -28,7 +28,7 @@ export function AdminView() {
     <>
       <PageHeader
         title="Administration"
-        description="Users, permissions, configuration, audit trail and demo data tools."
+        description="Users, permissions, configuration, audit trail and data tools."
         crumbs={[{ label: "Management" }, { label: "Admin" }]}
       />
       <Tabs value={tab} onValueChange={(v) => router.replace(`/admin?tab=${v}`, { scroll: false })}>

@@ -24,6 +24,7 @@ import { useUiStore } from "@/lib/stores/ui";
 import { useWalletStore } from "@/lib/stores/wallet";
 import { todayIso } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
+import { LIVE } from "@/lib/sync/client";
 
 interface Turn {
   id: number;
@@ -195,7 +196,7 @@ export function AssistantPanel() {
           <SheetTitle className="flex items-center gap-2">
             <Bot className="text-primary size-5" aria-hidden="true" /> AI assistant
             <Badge variant="secondary" className="text-[10px]">
-              Demo AI · offline
+              {LIVE ? "Clinical assistant" : "Sandbox AI · offline"}
             </Badge>
           </SheetTitle>
           <SheetDescription>

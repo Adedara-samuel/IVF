@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 
 export const metadata: Metadata = {
   title: { default: APP_CONFIG.name, template: `%s · ${APP_CONFIG.name}` },
-  description: `${APP_CONFIG.tagline}. Presentation demo running on synthetic data.`,
+  description: `${APP_CONFIG.tagline}.`,
   robots: { index: false, follow: false },
 };
 

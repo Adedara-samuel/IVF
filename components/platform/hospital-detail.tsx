@@ -40,6 +40,7 @@ import { tenantSettingsSchema, usePlatformStore, type TenantSettingsInput } from
 import { DEFAULT_TENANT } from "@/lib/tenancy";
 import { formatDate, formatDateTime, shiftDate, todayIso } from "@/lib/utils/dates";
 import { formatMoney } from "@/lib/utils/money";
+import { LIVE } from "@/lib/sync/client";
 
 function BrandingCard({ tenant }: { tenant: Tenant }) {
   const run = useRunAction();
@@ -279,7 +280,7 @@ function SubscriptionCard({ tenant }: { tenant: Tenant }) {
         </div>
         <div className="bg-muted/50 grid gap-2 rounded-lg p-3">
           <p className="flex items-center gap-1 text-xs font-medium">
-            <CalendarClock className="size-3.5" aria-hidden="true" /> Demo: simulate lateness
+            <CalendarClock className="size-3.5" aria-hidden="true" /> {LIVE ? "Manual subscription adjustment" : "Demo: simulate lateness"}
           </p>
           <div className="flex flex-wrap gap-2">
             {[
@@ -405,8 +406,8 @@ export function HospitalDetail({ slug }: { slug: string }) {
                     <Trash2 aria-hidden="true" />
                   </Button>
                 }
-                title={`Remove ${tenant.name} from the demo?`}
-                description="Deletes the hospital and every record it has in this browser. This cannot be undone."
+                title={`Remove ${tenant.name}?`}
+                description="Removes the hospital from the platform. Its staff can no longer sign in. This cannot be undone."
                 confirmLabel="Remove hospital"
                 onConfirm={() => {
                   if (

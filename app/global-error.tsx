@@ -16,7 +16,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
         <div style={{ textAlign: "center", maxWidth: 420 }}>
           <h1 style={{ fontSize: 22, marginBottom: 8 }}>Something went wrong</h1>
           <p style={{ color: "#5B6B6D", marginBottom: 16 }}>
-            The app hit an unexpected error. Your demo data is safe in this browser.
+            The app hit an unexpected error. Your saved work is safe on the server.
           </p>
           <button
             type="button"

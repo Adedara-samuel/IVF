@@ -22,6 +22,7 @@ import { useSettingsStore } from "@/lib/stores/settings";
 import { useStaffStore } from "@/lib/stores/staff";
 import { formatDateTime } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
+import { LIVE } from "@/lib/sync/client";
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -34,6 +35,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 
 function ChangePasswordCard({ staffId }: { staffId: string }) {
   const credential = useCredentialStore((s) => s.credentials[staffId]);
+  const serverChangedAt = useCredentialStore((s) => s.serverChangedAt);
   const [saving, setSaving] = useState(false);
   const form = useZodForm<ChangePasswordInput>(changePasswordSchema, { next: "", confirm: "" });
   const next = form.watch("next");
@@ -64,9 +66,13 @@ function ChangePasswordCard({ staffId }: { staffId: string }) {
         </span>
       }
       description={
-        credential
-          ? `Last changed ${formatDateTime(credential.changedAt)}`
-          : "You are using the demo password. Choose a personal one."
+        LIVE
+          ? serverChangedAt
+            ? `Last changed ${formatDateTime(serverChangedAt)}`
+            : "You are still using the password you were given. Choose a personal one."
+          : credential
+            ? `Last changed ${formatDateTime(credential.changedAt)}`
+            : "You are using the sandbox password. Choose a personal one."
       }
     >
       <Form {...form}>
@@ -172,7 +178,7 @@ export function ProfileView() {
                     label={me.active ? "Active" : "Deactivated"}
                   />
                   {sessionRole && sessionRole !== me.role ? (
-                    <Badge variant="outline">Viewing as {ROLE_LABELS[sessionRole]} (demo)</Badge>
+                    <Badge variant="outline">Viewing as {ROLE_LABELS[sessionRole]}</Badge>
                   ) : null}
                 </div>
               </div>

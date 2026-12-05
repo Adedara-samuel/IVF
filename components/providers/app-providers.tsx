@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_CONFIG } from "@/lib/config";
 import { hydrateAllStores } from "@/lib/stores";
+import { LIVE } from "@/lib/sync/client";
 
 function Splash() {
   return (
@@ -26,7 +27,7 @@ function LoadFailed({ message }: { message: string }) {
   return (
     <div className="bg-background flex min-h-screen items-center justify-center p-6" role="alert">
       <div className="grid max-w-md gap-3 text-center">
-        <p className="text-lg font-semibold">The demo data in this browser couldn&apos;t be loaded</p>
+        <p className="text-lg font-semibold">Your workspace couldn&apos;t be loaded</p>
         <p className="text-muted-foreground text-sm">{message}</p>
         <div className="flex justify-center gap-2">
           <Button variant="outline" onClick={() => window.location.reload()}>
@@ -43,7 +44,7 @@ function LoadFailed({ message }: { message: string }) {
               window.location.replace("/login");
             }}
           >
-            Reset demo data
+            Clear saved data in this browser
           </Button>
         </div>
       </div>
