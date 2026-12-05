@@ -1,5 +1,5 @@
 import { buildSeed, emptySeed } from "@/lib/seed/build";
-import { hospitalProfile, type HospitalProfile } from "@/lib/seed/hospitals";
+import { DEFAULT_HOSPITAL, hospitalProfile, type HospitalProfile } from "@/lib/seed/hospitals";
 import { FEMALE_FIRST, MALE_FIRST, SURNAMES } from "@/lib/seed/names";
 import { createRng } from "@/lib/seed/rng";
 import { SEED_STAFF } from "@/lib/seed/staff";
@@ -36,7 +36,7 @@ export function composeHospitalSeed(slug: string, anchor: Date = new Date()): Se
     addresses: profile.addresses,
     history: { from: profile.goLive, volumeStart: profile.volume.start, volumeNow: profile.volume.now },
   });
-  return profile.staffNames ? rebrand(data, profile) : data;
+  return profile.staffNames || profile.staffDomain ? rebrand(data, profile) : data;
 }
 
 function rebrand(data: SeedData, profile: HospitalProfile): SeedData {
@@ -57,7 +57,7 @@ function rebrand(data: SeedData, profile: HospitalProfile): SeedData {
   const rng = createRng(profile.seed + 7);
   const inUse = new Set(data.persons.map((p) => p.lastName));
   const freeSurnames = rng.shuffle(SURNAMES.filter((s) => !inUse.has(s)));
-  const handPersons = data.persons.slice(0, 26);
+  const handPersons = profile.slug === DEFAULT_HOSPITAL ? [] : data.persons.slice(0, 26);
   const surnameMap = new Map<string, string>();
   handPersons.forEach((p) => {
     if (surnameMap.has(p.lastName)) return;

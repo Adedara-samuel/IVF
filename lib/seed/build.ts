@@ -3318,7 +3318,7 @@ export function buildSeed(anchor: Date = new Date(), opts: SeedOptions = {}): Se
   );
   auditEvent(-2, "17:05", "S15", "approve", "request", "Approved request: Sick leave");
   auditEvent(-3, "12:00", "S15", "reject", "request", "Rejected request: Annual leave (Dec)");
-  auditEvent(-9, "08:02", "S18", "reset", "system", "Demo data reset to seed");
+  auditEvent(-9, "08:02", "S18", "export", "report", "Exported monthly activity report (CSV)");
   auditEvent(-1, "16:20", "S04", "sign", "embryo", `Witnessed vitrification for ${c2.episode.ivfNo}`);
   historyFiles.forEach((f) => {
     const c = f.couple;
