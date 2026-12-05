@@ -1,4 +1,4 @@
-﻿name: overcare-ivf
+name: overcare-ivf
 
 services:
   db:
@@ -28,8 +28,11 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://overcare:${POSTGRES_PASSWORD:-overcare_local_pw}@db:5432/overcare
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-production}
-      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:-Welcome@2026}
+      TWO_FACTOR_CODE: ${TWO_FACTOR_CODE:-}
+      # remove once the app is served over HTTPS (behind a reverse proxy / load balancer)
+      INSECURE_COOKIES: ${INSECURE_COOKIES:-true}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-admin@admin.com}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-Platform@2026}
     ports:

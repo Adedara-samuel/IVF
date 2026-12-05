@@ -1,0 +1,12 @@
+node_modules
+.next
+.next-staging
+.git
+.env
+.env.*
+!.env.example
+seed-accounts.local.txt
+test-results
+playwright-report
+demo-video
+tsconfig.tsbuildinfo
