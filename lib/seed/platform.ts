@@ -17,14 +17,17 @@ import { pad } from "@/lib/utils/ids";
 /** Plan history: hospitals start small and upgrade as volumes grow. */
 const PLAN_CHANGES: Record<string, { from: string; plan: Plan }[]> = {
   rhv: [
-    { from: "2024-03-04", plan: "professional" },
+    { from: "2024-01-08", plan: "professional" },
     { from: "2025-04-01", plan: "enterprise" },
   ],
   medicare: [
-    { from: "2023-11-13", plan: "starter" },
-    { from: "2024-06-01", plan: "professional" },
+    { from: "2022-12-05", plan: "starter" },
+    { from: "2023-09-01", plan: "professional" },
   ],
-  lagoon: [{ from: "2025-10-06", plan: "professional" }],
+  lagoon: [
+    { from: "2023-06-12", plan: "starter" },
+    { from: "2024-10-01", plan: "professional" },
+  ],
 };
 
 const planOn = (p: HospitalProfile, date: string): Plan =>

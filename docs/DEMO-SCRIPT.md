@@ -1,4 +1,6 @@
-# Demo script (about 12 minutes)
+# Sales walkthrough script (about 12 minutes)
+
+> This script is for the **offline sandbox build** only (`NEXT_PUBLIC_DATA_MODE=local`, `DEMO_MODE=true`), used for sales presentations. The production deployment has no shared password, role switcher or reset button. See [README.md](README.md).
 
 Before you start: open **Admin → Data tools → Reset demo data** (or the footer button) so the data matches this script. Password for every user: `Demo@1234`. 2-step code for doctor, accountant and admin: `123456`. Sign out from the user menu (top right) between steps, or use the topbar **role switcher** to change role without signing out.
 

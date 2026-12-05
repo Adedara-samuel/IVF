@@ -35,9 +35,9 @@ pnpm dev                  # http://localhost:3000
 
 | Hospital                  | Sign-in link  | Live since | Plan         | Staff e-mail domain     |
 | ------------------------- | ------------- | ---------- | ------------ | ----------------------- |
-| Redeemer's Health Village | `/h/rhv`      | March 2024 | Enterprise   | `@rhvivf.ng`            |
-| Medicare Hospital         | `/h/medicare` | Nov 2023   | Professional | `@medicarehospital.ng`  |
-| Lagoon Fertility Centre   | `/h/lagoon`   | Oct 2025   | Professional | `@lagoonfertility.ng`   |
+| Redeemer's Health Village | `/h/rhv`      | Jan 2024   | Enterprise   | `@rhvivf.ng`            |
+| Medicare Hospital         | `/h/medicare` | Dec 2022   | Professional | `@medicarehospital.ng`  |
+| Lagoon Fertility Centre   | `/h/lagoon`   | Jun 2023   | Professional | `@lagoonfertility.ng`   |
 
 `/login` also works: the hospital is worked out from the staff e-mail.
 

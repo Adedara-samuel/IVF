@@ -98,7 +98,7 @@ export const HOSPITALS: readonly HospitalProfile[] = [
     aiEnabled: true,
     settlement: { bankName: "Guaranty Trust Bank", accountNumber: "0123456789", accountName: "REDEEMERS HEALTH VILLAGE" },
     subaccountCode: "ACCT_rhv7x2k9d1",
-    goLive: "2024-03-04",
+    goLive: "2024-01-08",
     paidUntilOffset: 26,
     branch: {
       name: "RHV IVF Centre, Redemption City",
@@ -110,7 +110,7 @@ export const HOSPITALS: readonly HospitalProfile[] = [
     admin: { name: "Olumide Akinwale", email: "olumide.akinwale@rhvivf.ng", phone: "08030000118" },
     volume: { start: 6, now: 14 },
     addresses: OGUN_CORRIDOR,
-    seed: 20240304,
+    seed: 20240108,
   },
   {
     slug: "medicare",
@@ -129,7 +129,7 @@ export const HOSPITALS: readonly HospitalProfile[] = [
     aiEnabled: true,
     settlement: { bankName: "Zenith Bank", accountNumber: "1012345678", accountName: "MEDICARE HOSPITAL LTD" },
     subaccountCode: "ACCT_mdc4m8q2z7",
-    goLive: "2023-11-13",
+    goLive: "2022-12-05",
     paidUntilOffset: 11,
     branch: {
       name: "Medicare Hospital, Surulere",
@@ -160,7 +160,7 @@ export const HOSPITALS: readonly HospitalProfile[] = [
     admin: { name: "Kayode Fashanu", email: "kayode.fashanu@medicarehospital.ng", phone: "08031000118" },
     volume: { start: 7, now: 12 },
     addresses: LAGOS_MAINLAND,
-    seed: 20231113,
+    seed: 20221205,
   },
   {
     slug: "lagoon",
@@ -179,7 +179,7 @@ export const HOSPITALS: readonly HospitalProfile[] = [
     aiEnabled: true,
     settlement: { bankName: "Access Bank", accountNumber: "0698765432", accountName: "LAGOON FERTILITY CENTRE" },
     subaccountCode: "ACCT_lgn9c3v5h0",
-    goLive: "2025-10-06",
+    goLive: "2023-06-12",
     paidUntilOffset: -3,
     branch: { name: "Lagoon Fertility Centre, Lekki", short: "Lekki", address: "14 Admiralty Way, Lekki Phase 1, Lagos" },
     staffDomain: "lagoonfertility.ng",
@@ -204,9 +204,9 @@ export const HOSPITALS: readonly HospitalProfile[] = [
       S18: "Adaeze Uba",
     },
     admin: { name: "Adaeze Uba", email: "adaeze.uba@lagoonfertility.ng", phone: "08032000118" },
-    volume: { start: 3, now: 8 },
+    volume: { start: 3, now: 9 },
     addresses: LAGOS_ISLAND,
-    seed: 20251006,
+    seed: 20230612,
   },
 ];
 

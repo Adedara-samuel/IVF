@@ -7,7 +7,7 @@ How the multi-hospital platform, patient & family accounts, payments, subscripti
 - **One platform, many hospitals.** Each hospital (tenant) has its own link, name, logo, colour, staff, patients and money. One hospital never sees another's data.
 - **Hospital link:** `/h/<slug>` (e.g. `/h/lagoon`). In production each hospital gets a subdomain such as `lagoon.overcare.ng`.
 - **Storage:** PostgreSQL. Every record row carries its `hospital`, and the API only serves the signed-in user's own hospital. Platform data (hospitals, invoices, tickets) is stored under `__platform__` and readable only by the platform owner.
-- **Hospitals:** _Redeemer's Health Village_ (`/h/rhv`, since March 2024, Enterprise), _Medicare Hospital_ (`/h/medicare`, since November 2023, Professional) and _Lagoon Fertility Centre_ (`/h/lagoon`, since October 2025, a few days late on its subscription). New hospitals are onboarded from the platform console.
+- **Hospitals:** _Redeemer's Health Village_ (`/h/rhv`, since January 2024, Enterprise), _Medicare Hospital_ (`/h/medicare`, since December 2022, Professional) and _Lagoon Fertility Centre_ (`/h/lagoon`, since June 2023, a few days late on its subscription). New hospitals are onboarded from the platform console.
 
 ## 2. Super admin (platform owner)
 
