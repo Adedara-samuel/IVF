@@ -11,5 +11,7 @@ export default defineConfig({
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/unit/**/*.test.{ts,tsx}"],
     css: false,
+    // unit tests run the browser-only sandbox (no database)
+    env: { NEXT_PUBLIC_DATA_MODE: "local" },
   },
 });
