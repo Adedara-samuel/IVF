@@ -1,0 +1,59 @@
+# Production stack: PostgreSQL + the app + Caddy (automatic HTTPS from Let's Encrypt).
+#   cd deploy && cp .env.production.example .env && nano .env
+#   docker compose -f docker-compose.prod.yml up -d --build
+name: overcare-ivf-prod
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: overcare
+      POSTGRES_USER: overcare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U overcare -d overcare"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # no published port: the database is reachable only from the app container
+
+  app:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://overcare:${POSTGRES_PASSWORD}@db:5432/overcare
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:?set SUPER_ADMIN_EMAIL}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:?set SUPER_ADMIN_PASSWORD}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:?set STAFF_INITIAL_PASSWORD}
+      TWO_FACTOR_CODE: ${TWO_FACTOR_CODE:-}
+      SESSION_HOURS: ${SESSION_HOURS:-12}
+      DEMO_MODE: "false"
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

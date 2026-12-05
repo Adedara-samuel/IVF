@@ -12,12 +12,17 @@ export function sql(): Sql {
   if (!globalForDb.__overcareSql) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env and start the database.");
+    // Serverless (Vercel): each function instance keeps only a couple of connections and goes through the provider's
+    // pooler (Neon/Supabase "-pooler" URL, PgBouncer transaction mode), which does not support prepared statements.
+    const serverless = Boolean(process.env.VERCEL);
+    const pooled = /-pooler\.|pgbouncer=true|:6543\//.test(url);
     globalForDb.__overcareSql = postgres(url, {
-      max: Number(process.env.DB_POOL_SIZE ?? 10),
-      idle_timeout: 30,
+      max: Number(process.env.DB_POOL_SIZE ?? (serverless ? 3 : 10)),
+      idle_timeout: serverless ? 10 : 30,
       connect_timeout: 15,
       onnotice: () => {},
-      ssl: process.env.DATABASE_SSL === "true" ? "require" : undefined,
+      prepare: !pooled,
+      ssl: process.env.DATABASE_SSL === "true" || /sslmode=require/.test(url) ? "require" : undefined,
     });
   }
   return globalForDb.__overcareSql;

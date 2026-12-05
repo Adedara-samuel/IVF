@@ -10,3 +10,4 @@ test-results
 playwright-report
 demo-video
 tsconfig.tsbuildinfo
+deploy/.env
